@@ -415,16 +415,15 @@ export function UsersPage() {
           scroll={items.length ? { x: 1100 } : undefined}
           onRow={(row) => ({ onClick: () => setSelected(row) })}
           onChange={(_pagination, _filters, sorter) => {
-            // Back to page one: staying on page 4 of the old order shows a
-            // slice nobody asked for.
+            // Table onChange also fires for pagination. Only reset to page one
+            // when the sort actually changes — otherwise page 2 never sticks.
             const next = Array.isArray(sorter) ? sorter[0] : sorter;
             const field = SORT_FIELDS[String(next?.column?.title ?? '')];
+            const nextField = field && next?.order ? field : null;
+            const nextOrder = field && next?.order ? next.order : null;
+            if (nextField === sort.field && nextOrder === sort.order) return;
             setPage(1);
-            setSort(
-              field && next?.order
-                ? { field, order: next.order }
-                : { field: null, order: null },
-            );
+            setSort({ field: nextField, order: nextOrder });
           }}
           locale={{
             emptyText: archived
