@@ -952,3 +952,190 @@ body {
   font-size: 13px;
   cursor: help;
 }
+
+/* User drawer: the hidden "remove" test tool (type remove on the Overview tab). */
+.drawer-remove-test {
+  padding: 12px 14px;
+  border: 1px dashed #ff4d4f;
+  border-radius: 10px;
+  background: rgba(255, 77, 79, 0.06);
+}
+
+/* ---- Account drawer (UserDrawer) ------------------------------------------ */
+.ud-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.ud-avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 700;
+}
+.ud-hero-main { min-width: 0; }
+.ud-hero-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.ud-hero-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+.ud-hero-tags .ant-tag { margin-inline-end: 0; }
+.ud-hero-meta {
+  margin-left: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.ud-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ud-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.ud-plan {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 14px;
+  background: var(--accent-tint);
+}
+.ud-plan[data-tone="soon"] { border-left-color: #f59e0b; }
+.ud-plan[data-tone="expired"] { border-left-color: #ef4444; }
+.ud-plan[data-tone="none"] { border-left-color: var(--line); background: var(--soft-bg); }
+.ud-plan-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ud-plan-name {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.ud-plan-line { font-size: 13px; color: var(--text-secondary); }
+.ud-plan-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex: none;
+}
+
+.ud-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.ud-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card-bg);
+}
+.ud-tile .ant-progress { width: 100%; margin: 0; }
+.ud-tile-value {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
+.ud-tile-value small {
+  margin-left: 2px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.ud-tile-sub { font-size: 12px; color: var(--text-secondary); }
+.ud-tile-grow { flex: 1; }
+
+.ud-card {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card-bg);
+}
+.ud-card--danger { border-color: rgba(239, 68, 68, 0.35); }
+.ud-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.ud-facts {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 8px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+.ud-facts dt { color: var(--text-secondary); }
+.ud-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+}
+.ud-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.ud-note { white-space: pre-wrap; }
+
+.ud-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+}
+.ud-setting + .ud-setting { border-top: 1px solid var(--line); }
+.ud-setting-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ud-setting-title { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.ud-setting-desc { font-size: 12px; color: var(--text-secondary); }
+.ud-setting-control { flex: none; }
+
+@media (max-width: 560px) {
+  .ud-tiles { grid-template-columns: minmax(0, 1fr); }
+  .ud-plan { flex-direction: column; align-items: flex-start; }
+  .ud-plan-actions { flex-direction: row; align-items: center; }
+}

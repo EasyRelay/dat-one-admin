@@ -3,10 +3,10 @@ import {
   Alert,
   App,
   Button,
-  Descriptions,
   Drawer,
   Form,
   Input,
+  Progress,
   Space,
   Spin,
   Switch,
@@ -16,10 +16,11 @@ import {
   Tooltip,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { listDevices } from '../../api/devices.api';
 import { listPayments } from '../../api/payments.api';
 import {
+  getRevealSwitch,
   getUser,
   getUserTollUsage,
   getUserRevealUsage,
@@ -43,6 +44,7 @@ import {
 import type { ExtPayment } from '../../types/payment';
 import type { ExtUser } from '../../types/user';
 import {
+  daysUntil,
   formatDate,
   formatDayTime,
   formatMoney,
@@ -59,6 +61,12 @@ interface DetailsFormValues {
   name: string | null;
   note: string | null;
 }
+
+/**
+ * Typing this word (outside any input) while the Overview tab is open shows
+ * the "Remove completely" button — a test tool, kept out of sight.
+ */
+const REMOVE_WORD = 'remove';
 
 interface Props {
   open: boolean;
@@ -91,23 +99,54 @@ export function UserDrawer({
   const [devices, setDevices] = useState<ExtDevice[]>([]);
   const [tollUsage, setTollUsage] = useState<TollUsage | null>(null);
   const [revealUsage, setRevealUsage] = useState<RevealUsage | null>(null);
+  /** "Hidden-load reveal for everyone" — decides which per-account switch is shown. */
+  const [revealEveryone, setRevealEveryone] = useState<boolean | null>(null);
   const [relatedLoading, setRelatedLoading] = useState(false);
+  const userId = user?.id ?? null;
+  // Both are remembered per account, so another account opens fresh.
+  const [tab, setTab] = useState<{ userId: string | null; key: string }>({ userId: null, key: 'overview' });
+  const activeTab = tab.userId === userId ? tab.key : 'overview';
+  const setActiveTab = (key: string) => setTab({ userId, key });
+  // Hidden test mode: "remove" typed on the Overview tab (REMOVE_WORD).
+  const [removeModeFor, setRemoveModeFor] = useState<string | null>(null);
+  const removeMode = open && removeModeFor !== null && removeModeFor === userId;
+  const closeDrawer = () => {
+    setRemoveModeFor(null);
+    onClose();
+  };
+
+  useEffect(() => {
+    if (!open || activeTab !== 'overview' || removeMode) return;
+    let typed = '';
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      // Typing into a field (name, note, a modal) is not the secret word.
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
+      typed = (typed + event.key.toLowerCase()).slice(-REMOVE_WORD.length);
+      if (typed === REMOVE_WORD) setRemoveModeFor(userId);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, activeTab, removeMode, userId]);
 
   const loadRelated = useCallback(
     async (userId: string) => {
       setRelatedLoading(true);
       try {
-        const [paymentPage, devicePage, tolls, reveals] = await Promise.all([
+        const [paymentPage, devicePage, tolls, reveals, revealSwitch] = await Promise.all([
           listPayments({ userId, limit: 20 }),
           listDevices({ userId, limit: 20 }),
           // Optional: an older backend without the endpoint must not break the drawer.
           getUserTollUsage(userId).catch(() => null),
           getUserRevealUsage(userId).catch(() => null),
+          getRevealSwitch().catch(() => null),
         ]);
         setPayments(paymentPage.items);
         setDevices(devicePage.items);
         setTollUsage(tolls);
         setRevealUsage(reveals);
+        setRevealEveryone(revealSwitch ? revealSwitch.enabled : null);
       } catch (err) {
         void message.error(extractApiError(err));
       } finally {
@@ -137,6 +176,8 @@ export function UserDrawer({
 
   const status = planStatus(user.planExpiresAt);
   const featuresOn = EXT_FEATURE_KEYS.filter((key) => user.features[key]);
+  // Same rule as the backend (ExtRevealControlService.allows).
+  const revealAllowed = revealEveryone ? user.hiddenLoadsBlocked !== true : user.hiddenLoadsEnabled === true;
   const overrideCount = Object.keys(user.featureOverrides ?? {}).length;
 
   async function runAction(
@@ -278,6 +319,14 @@ export function UserDrawer({
     );
   }
 
+  function handleToggleRevealBlock(blocked: boolean) {
+    if (!user) return;
+    void runAction(
+      () => updateUser(user.id, { hiddenLoadsBlocked: blocked }),
+      blocked ? 'Hidden-load reveal blocked for this account' : 'Hidden-load reveal unblocked for this account',
+    );
+  }
+
   function handleToggleActive() {
     if (!user) return;
     const { id, isActive } = user;
@@ -375,6 +424,40 @@ export function UserDrawer({
     });
   }
 
+  /**
+   * Test tool: erase the account at once, as if it had never signed in —
+   * archive (the backend deletes only archived accounts) then the same
+   * permanent delete as above. Signing in again with that email opens a brand
+   * new account (new free period, no EasyRelay link, no history).
+   */
+  function handleRemoveCompletely() {
+    if (!user) return;
+    const { id, email, removed } = user;
+    modal.confirm({
+      title: `Remove ${email} completely?`,
+      width: 460,
+      okText: 'Remove completely',
+      okButtonProps: { danger: true },
+      content:
+        'The account, its payments, devices, notices and linked mail are erased for good — as if it had never signed in. Its installs are signed out; signing in again opens a brand-new account.',
+      onOk: async () => {
+        try {
+          if (!removed) await updateUser(id, { removed: true });
+          const result = await purgeUser(id);
+          void message.success(
+            `${result.email} removed — ${result.payments} payment(s), ${result.devices} device(s)`,
+          );
+          onDeleted?.(id);
+          onClose();
+        } catch (err) {
+          void message.error(extractApiError(err));
+          return Promise.reject(err instanceof Error ? err : new Error('failed'));
+        }
+        return undefined;
+      },
+    });
+  }
+
   // Which payment the account is actually running on — the same rule the
   // backend derives the plan with. Shown so "why does this account have that
   // plan?" is answerable from the ledger instead of guessed.
@@ -443,14 +526,33 @@ export function UserDrawer({
     },
   ];
 
+  const planTone =
+    !user.plan
+      ? 'none'
+      : status === 'expired'
+        ? 'expired'
+        : status === 'soon'
+          ? 'soon'
+          : 'ok';
+  const daysLeft = user.plan && !isLifetime(user.planExpiresAt) ? daysUntil(user.planExpiresAt) : null;
+  const planLine = !user.plan
+    ? 'Only the sign-in drawer works until a plan is granted.'
+    : status === 'never'
+      ? 'No end date'
+      : isLifetime(user.planExpiresAt)
+        ? 'Lifetime'
+        : status === 'expired'
+          ? `Ended ${formatDayTime(user.planExpiresAt)}`
+          : `Until ${formatDayTime(user.planExpiresAt)}${daysLeft !== null ? ` · ${daysLeft} day${daysLeft === 1 ? '' : 's'} left` : ''}`;
+
   const overview = (
-    <Space orientation="vertical" size={20} style={{ width: '100%' }}>
+    <div className="ud-stack">
       {user.removed ? (
         <Alert
           type="warning"
           showIcon
           title="This account is archived"
-          description="It is disabled and cannot sign in. Restore it to bring it back, or delete it permanently below."
+          description="It is disabled and cannot sign in. Restore it or delete it for good on the Settings tab."
         />
       ) : !user.isActive ? (
         <Alert
@@ -461,332 +563,318 @@ export function UserDrawer({
         />
       ) : null}
 
-      <Descriptions size="small" column={2} bordered className="drawer-overview">
-        <Descriptions.Item label="Name">{user.name || '—'}</Descriptions.Item>
-        <Descriptions.Item label="Signed up via">
-          <Tag>{user.createdVia}</Tag>
-        </Descriptions.Item>
-        <Descriptions.Item label="Created">
-          <span title={formatDate(user.createdAt)}>{formatDayTime(user.createdAt)}</span>
-        </Descriptions.Item>
-        <Descriptions.Item label="Last seen">
-          <span title={formatDate(user.lastSeenAt)}>{formatDayTime(user.lastSeenAt)}</span>
-        </Descriptions.Item>
-        <Descriptions.Item label="DAT now">
-          <DatPresenceTag open={user.datOpenDevices} installs={user.installs ?? null} long />
-        </Descriptions.Item>
-      </Descriptions>
-
-      <section>
-        <p className="drawer-section-title">Plan</p>
-        <Space orientation="vertical" style={{ width: '100%' }} size={12}>
-          <Space wrap>
-            {user.plan ? (
-              <Tag color="cyan">{plan?.name ?? user.plan}</Tag>
-            ) : (
-              <Tag>No plan</Tag>
-            )}
-            {user.plan && (
-              <Tag
-                color={
-                  status === 'expired'
-                    ? 'red'
-                    : status === 'soon'
-                      ? 'orange'
-                      : status === 'never'
-                        ? 'blue'
-                        : 'green'
-                }
-              >
-                {status === 'never'
-                  ? 'no end date'
-                  : isLifetime(user.planExpiresAt)
-                    ? 'lifetime'
-                    : `until ${formatDayTime(user.planExpiresAt)}`}
-              </Tag>
-            )}
-          </Space>
-          <Space wrap>
-            <Button type="primary" onClick={() => setGrantOpen(true)}>
-              {user.plan ? 'Renew or change plan' : 'Grant plan'}
-            </Button>
-            {user.plan && (
-              <Button danger onClick={handleRevokePlan} disabled={busy}>
-                Revoke plan
-              </Button>
-            )}
-          </Space>
-        </Space>
-      </section>
-
-      <section>
-        <p className="drawer-section-title">Feature access</p>
-        <div className="drawer-inline-row">
-          <Space size={6} wrap>
-            <Tooltip
-              title={
-                featuresOn.length
-                  ? featuresOn.map((key) => EXT_FEATURE_LABELS[key]).join(', ')
-                  : 'No features'
-              }
-            >
-              <Tag color={featuresOn.length ? 'green' : 'red'}>
-                {featuresOn.length}/{EXT_FEATURE_KEYS.length} on
-              </Tag>
-            </Tooltip>
-            {overrideCount > 0 ? (
-              <Tag color="purple">{overrideCount} custom</Tag>
-            ) : (
-              <span className="cell-sub">follows the plan</span>
-            )}
-          </Space>
-          <Button onClick={() => setAccessOpen(true)}>Manage access</Button>
+      <div className="ud-plan" data-tone={planTone}>
+        <div className="ud-plan-main">
+          <span className="ud-eyebrow">Plan</span>
+          <span className="ud-plan-name">{user.plan ? (plan?.name ?? user.plan) : 'No plan'}</span>
+          <span className="ud-plan-line">{planLine}</span>
         </div>
-      </section>
-
-      <section>
-        <p className="drawer-section-title">Toll calculator today</p>
-        {tollUsage ? (
-          <div className="drawer-inline-row">
-            <Space size={6} wrap>
-              <Tooltip
-                title={
-                  tollUsage.lanes.length ? (
-                    <div>
-                      {tollUsage.lanes.map((lane) => (
-                        <div key={lane}>{lane}</div>
-                      ))}
-                    </div>
-                  ) : (
-                    'Nothing calculated today'
-                  )
-                }
-              >
-                <Tag
-                  color={
-                    tollUsage.used >= tollUsage.limit
-                      ? 'red'
-                      : tollUsage.used > 0
-                        ? 'blue'
-                        : 'default'
-                  }
-                >
-                  {tollUsage.used}/{tollUsage.limit} used
-                </Tag>
-              </Tooltip>
-              <span className="cell-sub">
-                {Math.max(0, tollUsage.limit - tollUsage.used)} left ·{' '}
-                {tollUsage.day} (Tashkent day)
-              </span>
-            </Space>
-            <Button onClick={handleResetTolls} disabled={tollUsage.used === 0}>
-              Reset limit
+        <div className="ud-plan-actions">
+          <Button type="primary" onClick={() => setGrantOpen(true)}>
+            {user.plan ? 'Renew or change' : 'Grant plan'}
+          </Button>
+          {user.plan && (
+            <Button danger type="text" size="small" onClick={handleRevokePlan} disabled={busy}>
+              Revoke plan
             </Button>
-          </div>
-        ) : (
-          <span className="cell-sub">{relatedLoading ? 'Loading…' : '—'}</span>
-        )}
-      </section>
+          )}
+        </div>
+      </div>
 
-      <section>
-        <p className="drawer-section-title">Hidden-load reveals (this 12 hours)</p>
-        {revealUsage ? (
-          <div className="drawer-inline-row">
-            <Space size={6} wrap>
-              <Tooltip
-                title={
-                  revealUsage.postings.length ? (
-                    <div>
-                      {revealUsage.postings.map((posting) => (
-                        <div key={posting}>{posting}</div>
-                      ))}
-                    </div>
-                  ) : (
-                    'Nothing revealed in this window'
-                  )
-                }
-              >
-                <Tag
-                  color={
-                    revealUsage.used >= revealUsage.limit
-                      ? 'red'
-                      : revealUsage.used > 0
-                        ? 'blue'
-                        : 'default'
-                  }
-                >
-                  {revealUsage.used}/{revealUsage.limit} used
-                </Tag>
-              </Tooltip>
-              <span className="cell-sub">
-                {Math.max(0, revealUsage.limit - revealUsage.used)} left · resets{' '}
-                {formatEastern(revealUsage.resetsAt)}
-                {user.hiddenLoadsEnabled === true ? '' : ' · reveal is off for this account'}
-              </span>
-            </Space>
-            <Button onClick={handleResetReveals} disabled={revealUsage.used === 0}>
-              Reset limit
-            </Button>
-          </div>
-        ) : (
-          <span className="cell-sub">{relatedLoading ? 'Loading…' : '—'}</span>
-        )}
-      </section>
-
-      <section>
-        <p className="drawer-section-title">Notifications</p>
-        <div className="drawer-inline-row">
-          <span className="cell-sub">
-            Send a message only this account sees, in the extension panel and
-            on its account page.
-          </span>
-          <Button
-            icon={<NotificationOutlined />}
-            onClick={() => setNotifyOpen(true)}
-            disabled={user.removed}
+      <div className="ud-tiles">
+        <UsageTile
+          title="Toll calculator"
+          usage={tollUsage ? { used: tollUsage.used, limit: tollUsage.limit } : null}
+          sub={tollUsage ? `today · ${tollUsage.day} (Tashkent)` : null}
+          details={tollUsage?.lanes ?? []}
+          emptyDetails="Nothing calculated today"
+          loading={relatedLoading}
+          onReset={handleResetTolls}
+        />
+        <UsageTile
+          title="Hidden-load reveals"
+          usage={revealUsage ? { used: revealUsage.used, limit: revealUsage.limit } : null}
+          sub={
+            revealUsage
+              ? `resets ${formatEastern(revealUsage.resetsAt)}${revealAllowed ? '' : ' · off for this account'}`
+              : null
+          }
+          details={revealUsage?.postings ?? []}
+          emptyDetails="Nothing revealed in this window"
+          loading={relatedLoading}
+          onReset={handleResetReveals}
+        />
+        <div className="ud-tile">
+          <span className="ud-eyebrow">Feature access</span>
+          <Tooltip
+            title={featuresOn.length ? featuresOn.map((key) => EXT_FEATURE_LABELS[key]).join(', ') : 'No features'}
           >
-            Send notification
+            <span className="ud-tile-value">
+              {featuresOn.length}
+              <small>/{EXT_FEATURE_KEYS.length} on</small>
+            </span>
+          </Tooltip>
+          <span className="ud-tile-sub">
+            {overrideCount > 0 ? `${overrideCount} custom override${overrideCount === 1 ? '' : 's'}` : 'follows the plan'}
+          </span>
+          <Button size="small" onClick={() => setAccessOpen(true)}>
+            Manage access
           </Button>
         </div>
-      </section>
+        <div className="ud-tile">
+          <span className="ud-eyebrow">Notification</span>
+          <span className="ud-tile-sub ud-tile-grow">
+            A message only this account sees, in the extension panel and on its account page.
+          </span>
+          <Button size="small" icon={<NotificationOutlined />} onClick={() => setNotifyOpen(true)} disabled={user.removed}>
+            Send
+          </Button>
+        </div>
+      </div>
 
-      <section>
-        <p className="drawer-section-title">Details</p>
-        <Form form={form} layout="vertical" onFinish={handleSaveDetails}>
-          <Form.Item name="name" label="Name">
-            <Input />
-          </Form.Item>
-          <Form.Item name="note" label="Admin note">
-            <Input.TextArea rows={2} />
-          </Form.Item>
-          <Form.Item style={{ marginBottom: 0 }}>
-            <Button type="primary" htmlType="submit" loading={saving}>
-              Save details
-            </Button>
-          </Form.Item>
-        </Form>
-      </section>
+      {user.easyrelayUserId && (
+        <div className="ud-card ud-easyrelay">
+          <div className="ud-card-head">
+            <span className="ud-eyebrow">EasyRelay</span>
+            <Tag color="geekblue">
+              {user.easyrelayLinkKind === 'otp' ? 'linked by code' : 'inside EasyRelay'}
+            </Tag>
+          </div>
+          <dl className="ud-facts">
+            {user.easyrelayVerifiedEmail && (
+              <>
+                <dt>Email</dt>
+                <dd>{user.easyrelayVerifiedEmail}</dd>
+              </>
+            )}
+            <dt>Linked</dt>
+            <dd>{user.easyrelayLinkedAt ? formatDayTime(user.easyrelayLinkedAt) : '—'}</dd>
+            <dt>Bonus</dt>
+            <dd>{user.easyrelayBonusAt ? `+30 days · ${formatDayTime(user.easyrelayBonusAt)}` : 'not given'}</dd>
+            <dt>User id</dt>
+            <dd className="ud-mono">{user.easyrelayUserId}</dd>
+          </dl>
+        </div>
+      )}
 
-      <section>
-        <p className="drawer-section-title">Account status</p>
-        <div className="drawer-danger-zone">
+      <div className="ud-card">
+        <div className="ud-card-head">
+          <span className="ud-eyebrow">Account</span>
+        </div>
+        <dl className="ud-facts">
+          <dt>Signed up via</dt>
+          <dd>
+            <Tag>{user.createdVia}</Tag>
+            {user.source === 'easyrelay' && <Tag color="geekblue">EasyRelay</Tag>}
+          </dd>
+          <dt>Created</dt>
+          <dd title={formatDate(user.createdAt)}>{formatDayTime(user.createdAt)}</dd>
+          <dt>Last seen</dt>
+          <dd title={formatDate(user.lastSeenAt)}>{formatDayTime(user.lastSeenAt)}</dd>
+          <dt>DAT now</dt>
+          <dd>
+            <DatPresenceTag open={user.datOpenDevices} installs={user.installs ?? null} long />
+          </dd>
+          {user.note && (
+            <>
+              <dt>Admin note</dt>
+              <dd className="ud-note">{user.note}</dd>
+            </>
+          )}
+        </dl>
+      </div>
+
+      {removeMode && (
+        <section className="drawer-remove-test">
           <div className="drawer-inline-row">
             <span className="cell-sub">
-              Hidden keeps this account out of the accounts list and out of
-              dashboard totals and charts. The extension keeps working.
+              Test tool: erase this account now, as if it had never signed in. Signing in again opens a brand-new
+              account.
             </span>
-            <Switch
-              checked={user.hidden === true}
-              disabled={busy}
-              onChange={handleToggleHidden}
-            />
+            <Button type="primary" danger onClick={handleRemoveCompletely}>
+              Remove completely
+            </Button>
           </div>
-          {user.removed ? (
-            <>
-              <div className="drawer-inline-row">
-                <span className="cell-sub">
-                  Bring this account back to the accounts list. It stays
-                  disabled until you enable it.
-                </span>
+        </section>
+      )}
+    </div>
+  );
+
+  const settings = (
+    <div className="ud-stack">
+      <div className="ud-card">
+        <div className="ud-card-head">
+          <span className="ud-eyebrow">Details</span>
+        </div>
+        <Form form={form} layout="vertical" onFinish={handleSaveDetails} requiredMark={false}>
+          <Form.Item name="name" label="Name">
+            <Input placeholder="Not set" />
+          </Form.Item>
+          <Form.Item name="note" label="Admin note">
+            <Input.TextArea rows={2} placeholder="Only admins see this" />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" loading={saving}>
+            Save details
+          </Button>
+        </Form>
+      </div>
+
+      <div className="ud-card">
+        <div className="ud-card-head">
+          <span className="ud-eyebrow">Access</span>
+        </div>
+        <SettingRow
+          title="Hidden"
+          text="Keep this account out of the accounts list and out of dashboard totals and charts. The extension keeps working."
+          control={<Switch checked={user.hidden === true} disabled={busy} onChange={handleToggleHidden} />}
+        />
+        {!user.removed && (
+          <>
+            <SettingRow
+              title="Live-search relay"
+              text="Use this account’s open DAT One tabs for live search. Off disconnects them; the account keeps working."
+              control={
+                <Switch checked={user.relayEnabled !== false} disabled={busy} onChange={handleToggleRelay} />
+              }
+            />
+            {revealEveryone ? (
+              // Open to everyone: this switch takes one account out.
+              <SettingRow
+                title="Block hidden-load reveal"
+                text="The reveal is open to everyone right now (Users → “Hidden-load reveal for everyone”). On = this account cannot use it."
+                control={
+                  <Switch
+                    checked={user.hiddenLoadsBlocked === true}
+                    disabled={busy}
+                    onChange={handleToggleRevealBlock}
+                  />
+                }
+              />
+            ) : (
+              // Only allowed accounts: this switch lets one account in.
+              <SettingRow
+                title="Allow hidden-load reveal"
+                text="“You’re missing broker requirements” in DAT One — 20 per 12 hours. The reveal is only for allowed accounts right now."
+                control={
+                  <Switch
+                    checked={user.hiddenLoadsEnabled === true}
+                    disabled={busy}
+                    onChange={handleToggleHiddenLoads}
+                  />
+                }
+              />
+            )}
+          </>
+        )}
+      </div>
+
+      <div className="ud-card ud-card--danger">
+        <div className="ud-card-head">
+          <span className="ud-eyebrow">Danger zone</span>
+        </div>
+        {user.removed ? (
+          <>
+            <SettingRow
+              title="Restore"
+              text="Bring the account back to the list. It stays disabled until you enable it."
+              control={
                 <Button type="primary" onClick={handleRestore} disabled={busy}>
                   Restore
                 </Button>
-              </div>
-              <div className="drawer-inline-row">
-                <span className="cell-sub">
-                  Erase the account, its payments, devices and notices. This
-                  cannot be undone.
-                </span>
+              }
+            />
+            <SettingRow
+              title="Delete permanently"
+              text="Erase the account, its payments, devices and notices. This cannot be undone."
+              control={
                 <Button danger type="primary" onClick={handleDeleteForever}>
-                  Delete permanently
+                  Delete
                 </Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="drawer-inline-row">
-                <span className="cell-sub">
-                  Use this account’s open DAT One tabs for live search. Off
-                  disconnects them. The account itself keeps working.
-                </span>
-                <Switch
-                  checked={user.relayEnabled !== false}
-                  disabled={busy}
-                  onChange={handleToggleRelay}
-                />
-              </div>
-              <div className="drawer-inline-row">
-                <span className="cell-sub">
-                  Reveal hidden loads (“You’re missing broker requirements”) in
-                  DAT One — 20 per 12 hours. Only for accounts with an old MC
-                  that rent their DAT account. Off by default.
-                </span>
-                <Switch
-                  checked={user.hiddenLoadsEnabled === true}
-                  disabled={busy}
-                  onChange={handleToggleHiddenLoads}
-                />
-              </div>
-              <div className="drawer-inline-row">
-                <span className="cell-sub">
-                  {user.isActive
-                    ? 'Switch the account off without archiving it — useful while something is being sorted out.'
-                    : 'Let this account sign in and use its plan again.'}
-                </span>
+              }
+            />
+          </>
+        ) : (
+          <>
+            <SettingRow
+              title={user.isActive ? 'Disable' : 'Enable'}
+              text={
+                user.isActive
+                  ? 'Switch the account off without archiving it — useful while something is being sorted out.'
+                  : 'Let this account sign in and use its plan again.'
+              }
+              control={
                 <Button onClick={handleToggleActive} disabled={busy}>
                   {user.isActive ? 'Disable' : 'Enable'}
                 </Button>
-              </div>
-              <div className="drawer-inline-row">
-                <span className="cell-sub">
-                  Move the account to the Archive. It is disabled there and can
-                  be restored or deleted for good.
-                </span>
+              }
+            />
+            <SettingRow
+              title="Archive"
+              text="Move the account to the Archive. It is disabled there and can be restored or deleted for good."
+              control={
                 <Button danger onClick={handleArchive} disabled={busy}>
                   Archive
                 </Button>
-              </div>
-            </>
-          )}
-          <div className="drawer-inline-row">
-            <span className="cell-sub">
-              Invalidate every token, so all installs have to sign in again.
-            </span>
+              }
+            />
+          </>
+        )}
+        <SettingRow
+          title="Sign out everywhere"
+          text="Invalidate every token, so all installs have to sign in again."
+          control={
             <Button danger onClick={handleLogoutEverywhere}>
-              Sign out everywhere
+              Sign out
             </Button>
-          </div>
+          }
+        />
+      </div>
+    </div>
+  );
+
+  const initial = (user.name || user.email).trim().charAt(0).toUpperCase();
+  const header = (
+    <div className="ud-hero">
+      <div className="ud-avatar" aria-hidden="true">
+        {initial}
+      </div>
+      <div className="ud-hero-main">
+        <div className="ud-hero-email" title={user.email}>
+          {user.email}
         </div>
-      </section>
-    </Space>
+        <div className="ud-hero-tags">
+          {user.removed ? (
+            <Tag>archived</Tag>
+          ) : (
+            <Tag color={user.isActive ? 'green' : 'red'}>{user.isActive ? 'active' : 'disabled'}</Tag>
+          )}
+          {user.hidden && <Tag>hidden</Tag>}
+          {user.easyrelayUserId && <Tag color="geekblue">EasyRelay</Tag>}
+          <span className="ud-hero-meta">
+            {user.name ? `${user.name} · ` : ''}seen {formatDayTime(user.lastSeenAt)}
+          </span>
+        </div>
+      </div>
+    </div>
   );
 
   return (
     <>
       <Drawer
-        title={
-          <Space size={8} wrap>
-            <span>{user.email}</span>
-            {user.removed ? (
-              <Tag>archived</Tag>
-            ) : (
-              <Tag color={user.isActive ? 'green' : 'red'}>
-                {user.isActive ? 'active' : 'disabled'}
-              </Tag>
-            )}
-          </Space>
-        }
+        title={header}
         open={open}
-        onClose={onClose}
+        onClose={closeDrawer}
         size={620}
         destroyOnHidden
       >
         {/* Tabs rather than one long scroll: payments and devices are reference
             material, and unfolding all three at once buried the controls. */}
         <Tabs
-          defaultActiveKey="overview"
+          activeKey={activeTab}
+          onChange={setActiveTab}
           items={[
             { key: 'overview', label: 'Overview', children: overview },
+            { key: 'settings', label: 'Settings', children: settings },
             {
               key: 'payments',
               label: `Payments${payments.length ? ` (${payments.length})` : ''}`,
@@ -854,6 +942,62 @@ export function UserDrawer({
 }
 
 /** "12:00 PM EST" (EDT in summer) — the reveal windows follow the US Eastern clock. */
+/** A used / limit counter with a bar, its details on hover and a reset. */
+function UsageTile(props: {
+  title: string;
+  usage: { used: number; limit: number } | null;
+  sub: string | null;
+  details: string[];
+  emptyDetails: string;
+  loading: boolean;
+  onReset: () => void;
+}) {
+  const { title, usage, sub, details, emptyDetails, loading, onReset } = props;
+  const full = usage !== null && usage.used >= usage.limit;
+  return (
+    <div className="ud-tile">
+      <span className="ud-eyebrow">{title}</span>
+      {usage ? (
+        <>
+          <Tooltip
+            title={details.length ? details.map((d) => <div key={d}>{d}</div>) : emptyDetails}
+          >
+            <span className="ud-tile-value">
+              {usage.used}
+              <small>/{usage.limit} used</small>
+            </span>
+          </Tooltip>
+          <Progress
+            percent={usage.limit > 0 ? Math.min(100, (usage.used / usage.limit) * 100) : 0}
+            showInfo={false}
+            size="small"
+            status={full ? 'exception' : 'normal'}
+          />
+          <span className="ud-tile-sub ud-tile-grow">{sub}</span>
+          <Button size="small" onClick={onReset} disabled={usage.used === 0}>
+            Reset limit
+          </Button>
+        </>
+      ) : (
+        <span className="ud-tile-sub">{loading ? 'Loading…' : '—'}</span>
+      )}
+    </div>
+  );
+}
+
+/** One setting: what it is on the left, its control on the right. */
+function SettingRow(props: { title: string; text: string; control: ReactNode }) {
+  return (
+    <div className="ud-setting">
+      <div className="ud-setting-text">
+        <span className="ud-setting-title">{props.title}</span>
+        <span className="ud-setting-desc">{props.text}</span>
+      </div>
+      <div className="ud-setting-control">{props.control}</div>
+    </div>
+  );
+}
+
 function formatEastern(iso: string): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return 'the next 12:00 / 00:00 EST';

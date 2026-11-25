@@ -14,6 +14,8 @@ export interface ExtUser {
   relayEnabled: boolean;
   /** Admin switch: the account may use the hidden-load Reveal in DAT One. */
   hiddenLoadsEnabled?: boolean;
+  /** Admin switch: blocked from the reveal while it is open to everyone. */
+  hiddenLoadsBlocked?: boolean;
   note: string | null;
   /** Per-account tri-state: true = forced on, false = forced off, absent = plan decides. */
   featureOverrides: Partial<ExtFeatureMap> | null;
@@ -37,6 +39,16 @@ export interface ExtUser {
    * no install row yet, or an older backend (absent).
    */
   installs?: ExtInstallSummary | null;
+  /** 'easyrelay' = opened by the EasyRelay extension's EasyDAT switch. */
+  source?: 'direct' | 'easyrelay';
+  /** Tied to this EasyRelay account (absent on older backends). */
+  easyrelayUserId?: string | null;
+  /** provision = from inside EasyRelay; otp = standalone account that proved an EasyRelay Pro email. */
+  easyrelayLinkKind?: 'provision' | 'otp' | null;
+  easyrelayLinkedAt?: string | null;
+  easyrelayVerifiedEmail?: string | null;
+  /** When the one-time EasyRelay link bonus (+30 days) was given. */
+  easyrelayBonusAt?: string | null;
 }
 
 export interface ExtInstallSummary {
@@ -62,5 +74,6 @@ export interface UpdateExtUserPayload {
   hidden?: boolean;
   relayEnabled?: boolean;
   hiddenLoadsEnabled?: boolean;
+  hiddenLoadsBlocked?: boolean;
   featureOverrides?: Partial<ExtFeatureMap> | null;
 }

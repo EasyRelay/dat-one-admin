@@ -59,6 +59,8 @@ export function UsersPage() {
   const [search, setSearch] = useState('');
   const [plan, setPlan] = useState<string | undefined>();
   const [status, setStatus] = useState<StatusFilter | undefined>();
+  /** EasyRelay filter: opened in EasyRelay, or linked to it in any way. */
+  const [easyrelay, setEasyrelay] = useState<'opened' | 'linked' | 'none' | undefined>();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [selected, setSelected] = useState<ExtUser | null>(null);
@@ -95,6 +97,9 @@ export function UsersPage() {
               : undefined,
         removed: hidden ? undefined : archived,
         hidden,
+        ...(easyrelay === 'opened' ? { source: 'easyrelay' as const } : {}),
+        ...(easyrelay === 'linked' ? { easyrelayLinked: true } : {}),
+        ...(easyrelay === 'none' ? { easyrelayLinked: false } : {}),
         ...(sort.field && sort.order
           ? {
               sortBy: sort.field,
@@ -102,7 +107,7 @@ export function UsersPage() {
             }
           : {}),
       }),
-    [archived, debouncedSearch, hidden, page, pageSize, plan, sort, status],
+    [archived, debouncedSearch, easyrelay, hidden, page, pageSize, plan, sort, status],
   );
 
   const { items, total, loading, reload, setItems } =
@@ -176,7 +181,18 @@ export function UsersPage() {
       // Email only — the name line was mostly '—' and doubled every row's height.
       render: (_, row) => (
         <div className="cell-two-line users-email" title={row.name || undefined}>
-          <div className="cell-main">{row.email}</div>
+          <div className="cell-main">
+            {row.email}
+            {row.source === 'easyrelay' ? (
+              <Tag color="geekblue" style={{ marginInlineStart: 6 }}>
+                EasyRelay
+              </Tag>
+            ) : row.easyrelayUserId ? (
+              <Tag style={{ marginInlineStart: 6 }} title={row.easyrelayVerifiedEmail ?? undefined}>
+                ER linked
+              </Tag>
+            ) : null}
+          </div>
         </div>
       ),
     },
@@ -384,6 +400,21 @@ export function UsersPage() {
             options={[
               { value: 'none', label: 'No plan' },
               ...plans.map((row) => ({ value: row.code, label: row.name })),
+            ]}
+          />
+          <Select
+            allowClear
+            placeholder="EasyRelay"
+            style={{ width: 170 }}
+            value={easyrelay}
+            onChange={(value) => {
+              setPage(1);
+              setEasyrelay(value);
+            }}
+            options={[
+              { value: 'opened', label: 'Opened in EasyRelay' },
+              { value: 'linked', label: 'Linked to EasyRelay' },
+              { value: 'none', label: 'Not EasyRelay' },
             ]}
           />
           {!archived && (

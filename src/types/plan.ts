@@ -29,6 +29,12 @@ export interface ExtPlan {
    * both on one plan hands the same person two trials.
    */
   stripeTrialDays: number | null;
+  /**
+   * Free plan only: days an account opened through EasyRelay gets, and the
+   * total a standalone account reaches by linking an EasyRelay Pro email
+   * (bonus = this − Default duration). null = 120.
+   */
+  easyrelayFreeDays?: number | null;
   features: ExtFeatureMap;
   createdAt: string;
   updatedAt: string;
@@ -55,6 +61,7 @@ export interface CreateExtPlanPayload {
   /** Omit to let the backend create the Stripe price for this plan. */
   stripePriceId?: string | null;
   stripeTrialDays?: number | null;
+  easyrelayFreeDays?: number | null;
   features: ExtFeatureMap;
 }
 

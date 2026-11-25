@@ -4,9 +4,12 @@ import { getRevealSwitch, setRevealSwitch, type RevealSwitchState } from '../../
 import { extractApiError } from '../../api/client';
 
 /**
- * The hidden-load reveal for everyone. Off = nobody can reveal, even accounts
- * turned on one by one; on = those accounts can again (their own switches in
- * the account drawer are kept either way).
+ * "Hidden-load reveal for everyone".
+ * - Off: only the accounts you allowed one by one (account drawer → Settings →
+ *   "Allow hidden-load reveal") can reveal.
+ * - On: every account can, except the ones you blocked (account drawer →
+ *   Settings → "Block hidden-load reveal").
+ * Both lists are kept, so switching back and forth loses nothing.
  */
 export function RevealSwitch() {
   const { message } = App.useApp();
@@ -27,7 +30,9 @@ export function RevealSwitch() {
     try {
       setState(await setRevealSwitch(enabled));
       void message.success(
-        enabled ? 'Hidden-load reveal on for allowed accounts' : 'Hidden-load reveal off for everyone',
+        enabled
+          ? 'Hidden-load reveal open to everyone (except blocked accounts)'
+          : 'Hidden-load reveal only for allowed accounts',
       );
     } catch (err) {
       void message.error(extractApiError(err));
@@ -36,16 +41,17 @@ export function RevealSwitch() {
     }
   }
 
+  const blocked = state.blockedAccounts ?? 0;
   return (
     <Tooltip
       title={
         state.enabled
-          ? `On: the ${state.allowedAccounts} account(s) you turned it on for can reveal hidden loads. Off stops it for everyone.`
-          : 'Off for everyone. Accounts keep their own switch and can reveal again once this is on.'
+          ? `On: every account can reveal hidden loads, except the ${blocked} you blocked. Off: only the ${state.allowedAccounts} account(s) you allowed.`
+          : `Off: only the ${state.allowedAccounts} account(s) you allowed can reveal hidden loads. On: everyone except blocked accounts.`
       }
     >
       <Space size={6}>
-        <span className="cell-sub">Hidden-load reveal</span>
+        <span className="cell-sub">Hidden-load reveal for everyone</span>
         <Switch
           checked={state.enabled}
           loading={busy}

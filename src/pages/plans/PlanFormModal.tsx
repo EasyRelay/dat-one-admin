@@ -38,6 +38,7 @@ interface FormValues {
   stripePriceId: string;
   hasStripeTrial: boolean;
   stripeTrialDays: number;
+  easyrelayFreeDays: number;
   features: ExtFeatureKey[];
 }
 
@@ -49,6 +50,8 @@ export function PlanFormModal({ open, plan, onClose }: Props) {
   const hydrate = usePlansStore((s) => s.hydrate);
   const [saving, setSaving] = useState(false);
   const isEdit = !!plan;
+  /** "EasyRelay days" only means something on the built-in free plan. */
+  const isFreePlan = plan?.code === 'free';
 
   useEffect(() => {
     if (!open) return;
@@ -66,6 +69,7 @@ export function PlanFormModal({ open, plan, onClose }: Props) {
         stripePriceId: plan.stripePriceId ?? '',
         hasStripeTrial: plan.stripeTrialDays !== null,
         stripeTrialDays: plan.stripeTrialDays ?? 90,
+        easyrelayFreeDays: plan.easyrelayFreeDays ?? 120,
         features: EXT_FEATURE_KEYS.filter((key) => plan.features[key]),
       });
     } else {
@@ -82,6 +86,7 @@ export function PlanFormModal({ open, plan, onClose }: Props) {
         stripePriceId: '',
         hasStripeTrial: false,
         stripeTrialDays: 90,
+        easyrelayFreeDays: 120,
         features: EXT_FEATURE_KEYS.filter((key) =>
           ['darkMode', 'leftMenu', 'routeMap'].includes(key),
         ),
@@ -114,6 +119,7 @@ export function PlanFormModal({ open, plan, onClose }: Props) {
           trialDays,
           stripePriceId,
           stripeTrialDays,
+          ...(isFreePlan ? { easyrelayFreeDays: values.easyrelayFreeDays } : {}),
           features,
         });
         void message.success('Plan updated');
@@ -193,6 +199,16 @@ export function PlanFormModal({ open, plan, onClose }: Props) {
         >
           <InputNumber min={1} style={{ width: '100%' }} />
         </Form.Item>
+        {isFreePlan && (
+          <Form.Item
+            name="easyrelayFreeDays"
+            label="EasyRelay days"
+            tooltip="Days an account opened through EasyRelay gets. A standalone account that links an EasyRelay Pro email is brought up to this total (bonus = this − Default duration)."
+            rules={[{ required: true }]}
+          >
+            <InputNumber min={1} style={{ width: '100%' }} />
+          </Form.Item>
+        )}
         <Form.Item name="isActive" label="Active" valuePropName="checked">
           <Switch />
         </Form.Item>

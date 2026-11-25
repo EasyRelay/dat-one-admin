@@ -20,6 +20,10 @@ export interface ListUsersParams {
   isActive?: boolean;
   removed?: boolean;
   hidden?: boolean;
+  /** 'easyrelay' = opened in EasyRelay; 'direct' = everyone else. */
+  source?: 'direct' | 'easyrelay';
+  /** true = tied to an EasyRelay account (opened there or linked by code). */
+  easyrelayLinked?: boolean;
   /** Sorting is server-side: the list is paged, so the page alone cannot be it. */
   sortBy?: UserSortField;
   sortOrder?: 'asc' | 'desc';
@@ -104,11 +108,16 @@ export async function resetUserRevealUsage(id: string): Promise<RevealUsage> {
   return data;
 }
 
-/** The hidden-load reveal for everyone (accounts keep their own switch). */
+/**
+ * "Hidden-load reveal for everyone": on = every account except blocked ones,
+ * off = only allowed ones (backend 1.29.0+).
+ */
 export interface RevealSwitchState {
   enabled: boolean;
-  /** Accounts with their own reveal switch on. */
+  /** Accounts allowed one by one (used while `enabled` is off). */
   allowedAccounts: number;
+  /** Accounts blocked (used while `enabled` is on). Absent on an older backend. */
+  blockedAccounts?: number;
 }
 
 export async function getRevealSwitch(): Promise<RevealSwitchState> {
