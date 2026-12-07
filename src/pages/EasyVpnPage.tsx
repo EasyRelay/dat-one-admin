@@ -26,8 +26,8 @@ type SectionKey = (typeof SECTIONS)[number]['key'];
 const isSection = (v: string | undefined): v is SectionKey => SECTIONS.some((s) => s.key === v);
 
 /**
- * Easy DAT VPN control while it is being tested. Deliberately NOT in the menu:
- * it opens from the dashboard by typing "easyvpn". Who may see and use the VPN
+ * Easy DAT VPN control while it is being tested. In the menu since 2026-12-07
+ * (owner); typing "easyvpn" on the dashboard still opens it too. Who may see and use the VPN
  * in Easy DAT is decided under Access — nobody else gets it.
  */
 export function EasyVpnPage() {
@@ -39,9 +39,9 @@ export function EasyVpnPage() {
   return (
     <div>
       <PageHeader
-        title="EasyVPN"
+        title="VPN"
         subtitle="Test phase: only the accounts listed under Access see and use the VPN in Easy DAT."
-        extra={<Tag color="orange">hidden page</Tag>}
+        extra={<Tag color="orange">test phase</Tag>}
       />
       <Tabs
         activeKey={section}

@@ -43,7 +43,7 @@ export const router = createBrowserRouter([
           { path: 'notifications', element: <NotificationsPage /> },
           { path: 'campaigns', element: <CampaignsPage /> },
           { path: 'servers', element: <ServersPage /> },
-          // Hidden (not in the menu): typed "easyvpn" on the dashboard opens it.
+          // EasyVPN: in the menu; typing "easyvpn" on the dashboard opens it too.
           // Each section has its own address: /easyvpn/access, /ips, /traffic, /domains.
           { path: 'easyvpn', element: <EasyVpnPage /> },
           { path: 'easyvpn/:section', element: <EasyVpnPage /> },

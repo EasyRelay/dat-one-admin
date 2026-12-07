@@ -51,7 +51,7 @@ function monthLabel(year: number, month: number): string {
 export function DashboardPage() {
   const { message } = App.useApp();
   const navigate = useNavigate();
-  // The EasyVPN test page is not in the menu; typing the word here opens it.
+  // Typing the word here also opens the EasyVPN page (it is in the menu too).
   useSecretWord(EASYVPN_SECRET_WORD, () => navigate(EASYVPN_PATH));
   const [data, setData] = useState<ExtDashboard | null>(null);
   const [loading, setLoading] = useState(true);
