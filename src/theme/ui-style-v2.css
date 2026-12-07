@@ -1,0 +1,172 @@
+/* Secret v2 skin for Easy DAT admin. Active only when <html data-ui-style="v2">.
+   Classic styles stay untouched for everyone else. */
+
+:root[data-ui-style='v2'] {
+  --sidebar-bg: #09090b;
+  --sidebar-border: rgba(255, 255, 255, 0.06);
+  --page-bg: #f4f4f5;
+  --card-bg: #ffffff;
+  --text-primary: #18181b;
+  --text-secondary: #71717a;
+  --accent: #18181b;
+  --shadow-card: 0 1px 2px rgba(24, 24, 27, 0.04);
+  --header-bg: rgba(255, 255, 255, 0.92);
+  --line: #e4e4e7;
+  --muted-bg: #f4f4f5;
+  --soft-bg: #fafafa;
+  --accent-tint: #f4f4f5;
+  --login-panel-bg: rgba(244, 244, 245, 0.92);
+}
+
+:root[data-theme='dark'][data-ui-style='v2'] {
+  --sidebar-bg: #09090b;
+  --page-bg: #09090b;
+  --card-bg: #18181b;
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  --accent: #fafafa;
+  --shadow-card: none;
+  --header-bg: rgba(9, 9, 11, 0.9);
+  --line: #27272a;
+  --muted-bg: #18181b;
+  --soft-bg: #1c1c1f;
+  --accent-tint: rgba(255, 255, 255, 0.06);
+  --login-panel-bg: rgba(9, 9, 11, 0.92);
+}
+
+:root[data-ui-style='v2'] body {
+  letter-spacing: -0.011em;
+}
+
+:root[data-ui-style='v2'] .admin-sidebar-logo {
+  padding: 12px 12px 10px;
+}
+
+:root[data-ui-style='v2'] .admin-sidebar-logo-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+}
+
+:root[data-ui-style='v2'] .admin-sidebar-logo-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+:root[data-ui-style='v2'] .admin-sidebar-logo-sub {
+  font-size: 10px;
+  color: #71717a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+:root[data-ui-style='v2'] .admin-sidebar-menu .ant-menu-item {
+  height: 32px !important;
+  line-height: 32px !important;
+  margin: 1px 4px !important;
+  border-radius: 6px !important;
+  font-size: 12.5px !important;
+  font-weight: 500;
+}
+
+:root[data-ui-style='v2'] .admin-sidebar-menu .ant-menu-item-selected {
+  background: rgba(255, 255, 255, 0.08) !important;
+  box-shadow: inset 2px 0 0 #fafafa;
+}
+
+:root[data-ui-style='v2'] .admin-header {
+  height: 44px !important;
+  line-height: 44px !important;
+  padding-inline: 14px !important;
+  backdrop-filter: blur(10px);
+}
+
+:root[data-ui-style='v2'] .admin-header-left h2 {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+:root[data-ui-style='v2'] .admin-header-user {
+  font-size: 12px;
+}
+
+:root[data-ui-style='v2'] .admin-content {
+  padding: 16px !important;
+}
+
+:root[data-ui-style='v2'] .page-header {
+  margin-bottom: 14px;
+  gap: 12px;
+}
+
+:root[data-ui-style='v2'] .page-header h1,
+:root[data-ui-style='v2'] .page-header-text h1 {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+:root[data-ui-style='v2'] .page-header p,
+:root[data-ui-style='v2'] .page-header-text p {
+  margin-top: 2px;
+  font-size: 12.5px;
+}
+
+:root[data-ui-style='v2'] .page-card,
+:root[data-ui-style='v2'] .stat-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+:root[data-ui-style='v2'] .stat-card {
+  padding: 12px 14px;
+}
+
+:root[data-ui-style='v2'] .stat-card-label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+:root[data-ui-style='v2'] .stat-card-value {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+:root[data-ui-style='v2'] .ant-table-thead > tr > th {
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+:root[data-ui-style='v2'] .ant-table-tbody > tr > td {
+  font-size: 13px;
+}
+
+:root[data-ui-style='v2'] .ant-btn {
+  border-radius: 6px;
+}
+
+:root[data-ui-style='v2'] .ant-input,
+:root[data-ui-style='v2'] .ant-input-affix-wrapper,
+:root[data-ui-style='v2'] .ant-select-selector,
+:root[data-ui-style='v2'] .ant-picker {
+  border-radius: 6px !important;
+}
+
+:root[data-ui-style='v2'] .feature-row,
+:root[data-ui-style='v2'] .bell-list li {
+  border-radius: 6px;
+}
+
+:root[data-ui-style='v2'] .drawer-section-title {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}

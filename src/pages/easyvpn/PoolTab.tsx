@@ -1,0 +1,568 @@
+import {
+  Alert,
+  App,
+  Button,
+  Card,
+  Col,
+  Dropdown,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Row,
+  Select,
+  Space,
+  Statistic,
+  Table,
+  Tag,
+  Typography,
+} from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import { useCallback, useState } from 'react';
+import { extractApiError } from '../../api/client';
+import {
+  assignVpnProxy,
+  getVpnSummary,
+  importVpnProxies,
+  listVpnProxies,
+  releaseVpnProxy,
+  retireVpnProxy,
+  syncVpnProxiesFromCatProxies,
+  updateVpnProxy,
+} from '../../api/vpn.api';
+import { useVisiblePoll } from '../../hooks/useVisiblePoll';
+import {
+  US_STATES,
+  VPN_PROXY_STATUSES,
+  type VpnImportPayload,
+  type VpnImportResult,
+  type VpnProxy,
+  type VpnProxyStatus,
+  type VpnSummary,
+  type VpnSyncResult,
+} from '../../types/vpn';
+import { RefreshButton } from './RefreshButton';
+import { ago, daysUntil } from './vpnFormat';
+
+const STATUS_COLOR: Record<VpnProxyStatus, string> = {
+  available: 'green',
+  assigned: 'blue',
+  cooldown: 'gold',
+  broken: 'red',
+  retired: 'default',
+};
+
+const stateOptions = US_STATES.map((s) => ({ value: s, label: s }));
+
+/** The IPs bought from providers: stock per state, import, and per-IP actions. */
+export function PoolTab() {
+  const { message, modal } = App.useApp();
+  const [summary, setSummary] = useState<VpnSummary | null>(null);
+  const [rows, setRows] = useState<VpnProxy[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [status, setStatus] = useState<VpnProxyStatus | undefined>();
+  const [state, setState] = useState<string | undefined>();
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [importOpen, setImportOpen] = useState(false);
+  const [assignFor, setAssignFor] = useState<VpnProxy | null>(null);
+  const [syncOpen, setSyncOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const [s, list] = await Promise.all([
+        getVpnSummary(),
+        listVpnProxies({ status, state, search: search.trim() || undefined, skip: (page - 1) * 50, limit: 50 }),
+      ]);
+      setSummary(s);
+      setRows(list.items);
+      setTotal(list.total);
+    } catch (e) {
+      message.error(extractApiError(e));
+    }
+  }, [message, status, state, search, page]);
+  useVisiblePoll(load, 30_000);
+
+  async function act(label: string, run: () => Promise<unknown>) {
+    try {
+      await run();
+      message.success(label);
+      await load();
+    } catch (e) {
+      message.error(extractApiError(e));
+    }
+  }
+
+  function editState(p: VpnProxy) {
+    let next: string | null = p.state;
+    modal.confirm({
+      title: `State of ${p.exitIp ?? p.host}`,
+      content: (
+        <Select
+          style={{ width: 160, marginTop: 8 }}
+          allowClear
+          showSearch
+          defaultValue={p.state ?? undefined}
+          options={stateOptions}
+          onChange={(v) => {
+            next = v ?? null;
+          }}
+        />
+      ),
+      onOk: () => act('State saved', () => updateVpnProxy(p.id, { state: next })),
+    });
+  }
+
+  const columns: ColumnsType<VpnProxy> = [
+    {
+      title: 'IP',
+      render: (_, p) => (
+        <div>
+          <div>{p.exitIp ?? p.host}</div>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {p.provider} · {p.host}:{p.port}
+          </Typography.Text>
+        </div>
+      ),
+    },
+    {
+      title: 'Where',
+      render: (_, p) => (
+        <Space size={4} wrap>
+          {p.state ? <Tag color="blue">{p.state}</Tag> : <Tag color="red">no state</Tag>}
+          {p.city ?? null}
+          {p.carrier ? <Typography.Text type="secondary">{p.carrier}</Typography.Text> : null}
+        </Space>
+      ),
+    },
+    { title: 'Status', render: (_, p) => <Tag color={STATUS_COLOR[p.status]}>{p.status}</Tag> },
+    {
+      title: 'Account',
+      render: (_, p) =>
+        p.assignedEmail ? (
+          <div>
+            <div>{p.assignedEmail}</div>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              since {ago(p.assignedAt)}
+            </Typography.Text>
+          </div>
+        ) : p.status === 'cooldown' ? (
+          <Typography.Text type="secondary">released {ago(p.releasedAt)}</Typography.Text>
+        ) : (
+          '—'
+        ),
+    },
+    { title: '$/mo', render: (_, p) => (p.monthlyCost == null ? '—' : p.monthlyCost.toFixed(2)) },
+    { title: 'Ends', render: (_, p) => <EndsCell expiresAt={p.expiresAt} /> },
+    {
+      title: '',
+      width: 90,
+      render: (_, p) => {
+        const items = [
+          { key: 'state', label: 'Set state…', onClick: () => editState(p) },
+          ...(p.status === 'available' || p.status === 'cooldown'
+            ? [{ key: 'assign', label: 'Give to an account…', onClick: () => setAssignFor(p) }]
+            : []),
+          ...(p.status === 'assigned'
+            ? [
+                { key: 'release', label: 'Take back (rests 30 days)', onClick: () => void act('Released', () => releaseVpnProxy(p.id)) },
+                {
+                  key: 'undo',
+                  label: 'Undo the pick (free again now)',
+                  onClick: () =>
+                    modal.confirm({
+                      title: `Free ${p.exitIp ?? p.host} again at once?`,
+                      content: `For a state picked by mistake. ${p.assignedEmail ?? 'The account'} loses it and can pick again. Do this only if the IP was not used on DAT by that account, otherwise use "Take back" so it rests 30 days before someone else gets it.`,
+                      onOk: () => act('Freed', () => releaseVpnProxy(p.id, false)),
+                    }),
+                },
+              ]
+            : []),
+          ...(p.status === 'available' || p.status === 'cooldown'
+            ? [{ key: 'broken', label: 'Mark broken', onClick: () => void act('Marked broken', () => updateVpnProxy(p.id, { status: 'broken' })) }]
+            : []),
+          ...(p.status === 'broken'
+            ? [{ key: 'ok', label: 'Mark available', onClick: () => void act('Available again', () => updateVpnProxy(p.id, { status: 'available' })) }]
+            : []),
+          ...(p.status !== 'retired'
+            ? [
+                {
+                  key: 'retire',
+                  danger: true,
+                  label: 'Retire for good',
+                  onClick: () =>
+                    modal.confirm({
+                      title: 'Retire this IP?',
+                      content: p.assignedEmail ? `${p.assignedEmail} loses it at once.` : 'It leaves the pool for good.',
+                      okButtonProps: { danger: true },
+                      onOk: () => act('Retired', () => retireVpnProxy(p.id)),
+                    }),
+                },
+              ]
+            : []),
+        ];
+        return (
+          <Dropdown menu={{ items }} trigger={['click']}>
+            <Button size="small">Actions</Button>
+          </Dropdown>
+        );
+      },
+    },
+  ];
+
+  return (
+    <div>
+      {summary && !summary.configured ? (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="The server is not set up for the VPN yet"
+          description="EXT_VPN_SECRET_KEY must be set in the backend env (it encrypts the IP passwords). Without it nothing can be imported."
+        />
+      ) : null}
+      {summary && summary.configured && summary.gateways.length === 0 ? (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="Direct test mode (no gateway server)"
+          description="Testers' browsers connect straight to the provider with the IP's own login, so a tester could see it. Taking someone off the Access list stops their VPN at the next login renewal, not instantly. Set EXT_VPN_GATEWAYS when a gateway server exists and everyone moves to it automatically."
+        />
+      ) : null}
+      <Row gutter={16} style={{ marginBottom: 16 }}>
+        <Col xs={12} md={6}>
+          <Card size="small">
+            <Statistic title="IPs (not retired)" value={summary?.total ?? 0} />
+          </Card>
+        </Col>
+        <Col xs={12} md={6}>
+          <Card size="small">
+            <Statistic title="Free now" value={summary?.byState.reduce((n, s) => n + s.available, 0) ?? 0} />
+          </Card>
+        </Col>
+        <Col xs={12} md={6}>
+          <Card size="small">
+            <Statistic title="Monthly cost" prefix="$" value={summary?.monthlyCost ?? 0} precision={2} />
+          </Card>
+        </Col>
+        <Col xs={12} md={6}>
+          <Card size="small">
+            <Statistic title="Gateways" value={summary?.gateways.length ?? 0} />
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {summary?.gateways.join(', ') || 'none'}
+            </Typography.Text>
+          </Card>
+        </Col>
+      </Row>
+
+      {summary && summary.byState.length > 0 ? (
+        <Space size={[6, 6]} wrap style={{ marginBottom: 16 }}>
+          {summary.byState.map((s) => (
+            <Tag key={s.state ?? '-'} color={s.state ? undefined : 'red'}>
+              <b>{s.state ?? 'no state'}</b> free {s.available} · used {s.assigned}
+              {s.cooldown ? ` · resting ${s.cooldown}` : ''}
+              {s.broken ? ` · broken ${s.broken}` : ''}
+            </Tag>
+          ))}
+        </Space>
+      ) : null}
+
+      <Space wrap style={{ marginBottom: 12 }}>
+        <Button
+          type="primary"
+          disabled={!summary?.catproxiesConfigured}
+          title={summary?.catproxiesConfigured ? undefined : 'Set CATPROXIES_API_KEY in the backend env first'}
+          onClick={() => setSyncOpen(true)}
+        >
+          Pull from CatProxies
+        </Button>
+        <Button onClick={() => setImportOpen(true)}>Add IPs by hand</Button>
+        <RefreshButton onRefresh={load} />
+        <Select<VpnProxyStatus>
+          allowClear
+          placeholder="Status"
+          style={{ width: 140 }}
+          value={status}
+          onChange={(v) => {
+            setStatus(v);
+            setPage(1);
+          }}
+          options={VPN_PROXY_STATUSES.map((s) => ({ value: s, label: s }))}
+        />
+        <Select
+          allowClear
+          showSearch
+          placeholder="State"
+          style={{ width: 110 }}
+          value={state}
+          onChange={(v) => {
+            setState(v);
+            setPage(1);
+          }}
+          options={stateOptions}
+        />
+        <Input.Search
+          allowClear
+          placeholder="IP or host"
+          style={{ width: 200 }}
+          onSearch={(v) => {
+            setSearch(v);
+            setPage(1);
+          }}
+        />
+      </Space>
+
+      <Table<VpnProxy>
+        rowKey="id"
+        size="small"
+        loading={rows === null}
+        dataSource={rows ?? []}
+        columns={columns}
+        pagination={{ current: page, pageSize: 50, total, onChange: setPage, showSizeChanger: false }}
+      />
+
+      <SyncModal open={syncOpen} onClose={() => setSyncOpen(false)} onDone={() => void load()} />
+      <ImportModal open={importOpen} onClose={() => setImportOpen(false)} onDone={() => void load()} />
+      <AssignModal proxy={assignFor} onClose={() => setAssignFor(null)} onDone={() => void load()} />
+    </div>
+  );
+}
+
+/** End of the paid term at the provider: red when ended, orange within 3 days. */
+function EndsCell({ expiresAt }: { expiresAt: string | null }) {
+  if (!expiresAt) return <>—</>;
+  const days = daysUntil(expiresAt);
+  const date = expiresAt.slice(0, 10);
+  if (days <= 0) return <Tag color="red">ended {date}</Tag>;
+  if (days <= 3) return <Tag color="orange">{days}d · {date}</Tag>;
+  return <Typography.Text>{date}</Typography.Text>;
+}
+
+/**
+ * Reads the ISP plans on the CatProxies account and adds their IPs. New IPs get
+ * state and city from ipinfo.io (the database CatProxies places IPs by); known
+ * ones get the new password and end date. Nothing is bought or renewed.
+ */
+function SyncModal({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
+  const { message } = App.useApp();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<VpnSyncResult | null>(null);
+
+  async function run() {
+    setBusy(true);
+    try {
+      const r = await syncVpnProxiesFromCatProxies();
+      setResult(r);
+      onDone();
+      message.success(`${r.created} new, ${r.updated} updated`);
+    } catch (e) {
+      message.error(extractApiError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      open={open}
+      title="Pull IPs from CatProxies"
+      okText={result ? 'Pull again' : 'Pull'}
+      confirmLoading={busy}
+      onOk={() => void run()}
+      onCancel={() => {
+        setResult(null);
+        onClose();
+      }}
+      width={680}
+      destroyOnHidden
+    >
+      <Typography.Paragraph type="secondary">
+        Reads the ISP plans on your CatProxies account (Dedicated and Custom ISP) and adds their IPs here. State and city
+        come from ipinfo.io. The price per IP is the plan's renewal price at CatProxies (per 30 days, before VAT); the
+        password and end date are refreshed too. Nothing is bought or renewed: do that on catproxies.com, then pull again.
+      </Typography.Paragraph>
+      {result ? (
+        <>
+          <Alert
+            type={result.orders.some((o) => o.error) || result.needsState || result.missing ? 'warning' : 'success'}
+            showIcon
+            style={{ marginBottom: 12 }}
+            message={`${result.created} new · ${result.updated} updated · ${result.unchanged} unchanged`}
+            description={
+              <div>
+                {result.orders.length === 0 ? <div>No ISP plans on the CatProxies account.</div> : null}
+                {result.needsState ? (
+                  <div>
+                    {result.needsState} new IP(s) have no US state (ipinfo did not place them). Set it with Actions → Set
+                    state, otherwise they are never given out.
+                  </div>
+                ) : null}
+                {result.missing ? (
+                  <div>
+                    {result.missing} IP(s) here belong to plans no longer on the account (ended or cancelled). Check them
+                    and retire the dead ones.
+                  </div>
+                ) : null}
+              </div>
+            }
+          />
+          <Table
+            rowKey="orderId"
+            size="small"
+            pagination={false}
+            dataSource={result.orders}
+            columns={[
+              { title: 'Plan', render: (_, o) => `${o.title} (${o.proxyType})` },
+              { title: 'IPs', dataIndex: 'lines', width: 60 },
+              { title: 'Ends', width: 110, render: (_, o) => o.expiresAt?.slice(0, 10) ?? '—' },
+              {
+                title: '$/IP/mo',
+                width: 90,
+                render: (_, o) => (o.monthlyCostPerIp == null ? '—' : o.monthlyCostPerIp.toFixed(2)),
+              },
+              {
+                title: '',
+                render: (_, o) =>
+                  o.error ? (
+                    <Typography.Text type="danger">{o.error}</Typography.Text>
+                  ) : o.pending ? (
+                    <Typography.Text type="warning">still being set up, pull again in a minute</Typography.Text>
+                  ) : (
+                    <Typography.Text type="success">ok</Typography.Text>
+                  ),
+              },
+            ]}
+          />
+        </>
+      ) : null}
+    </Modal>
+  );
+}
+
+function ImportModal({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
+  const { message } = App.useApp();
+  const [form] = Form.useForm<VpnImportPayload>();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<VpnImportResult | null>(null);
+
+  async function submit() {
+    const values = await form.validateFields();
+    setBusy(true);
+    try {
+      const r = await importVpnProxies({
+        ...values,
+        city: values.city?.trim() || undefined,
+        carrier: values.carrier?.trim() || undefined,
+      });
+      setResult(r);
+      if (r.created) onDone();
+      message.success(`${r.created} added`);
+    } catch (e) {
+      message.error(extractApiError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      open={open}
+      title="Add IPs by hand"
+      okText="Add"
+      confirmLoading={busy}
+      onOk={() => void submit()}
+      onCancel={() => {
+        setResult(null);
+        form.resetFields();
+        onClose();
+      }}
+      width={640}
+      destroyOnHidden
+    >
+      <Form form={form} layout="vertical" initialValues={{ provider: 'catproxies' }}>
+        <Form.Item name="provider" label="Provider" rules={[{ required: true }]}>
+          <Input />
+        </Form.Item>
+        <Form.Item
+          name="lines"
+          label="One proxy per line (ip:port:login:password)"
+          rules={[{ required: true, message: 'Paste the list' }]}
+        >
+          <Input.TextArea rows={8} placeholder="45.12.34.56:1337:login:password" style={{ fontFamily: 'monospace' }} />
+        </Form.Item>
+        <Space wrap>
+          <Form.Item name="state" label="State (all lines)">
+            <Select allowClear showSearch style={{ width: 110 }} options={stateOptions} />
+          </Form.Item>
+          <Form.Item name="city" label="City">
+            <Input style={{ width: 150 }} />
+          </Form.Item>
+          <Form.Item name="carrier" label="Internet provider">
+            <Input style={{ width: 170 }} placeholder="Cox, RCN…" />
+          </Form.Item>
+          <Form.Item name="monthlyCost" label="$ per IP / month">
+            <InputNumber min={0} step={0.1} style={{ width: 120 }} />
+          </Form.Item>
+        </Space>
+      </Form>
+      {result ? (
+        <Alert
+          type={result.errors.length ? 'warning' : 'success'}
+          showIcon
+          message={`${result.created} added, ${result.duplicates} already there, ${result.errors.length} bad`}
+          description={
+            result.errors.length ? (
+              <div style={{ maxHeight: 120, overflow: 'auto' }}>
+                {result.errors.map((e) => (
+                  <div key={e.line}>
+                    line {e.line}: {e.error}
+                  </div>
+                ))}
+              </div>
+            ) : null
+          }
+        />
+      ) : null}
+    </Modal>
+  );
+}
+
+function AssignModal({ proxy, onClose, onDone }: { proxy: VpnProxy | null; onClose: () => void; onDone: () => void }) {
+  const { message } = App.useApp();
+  const [email, setEmail] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    if (!proxy || !email.trim()) return;
+    setBusy(true);
+    try {
+      await assignVpnProxy(proxy.id, email.trim());
+      message.success(`Given to ${email.trim()}`);
+      setEmail('');
+      onDone();
+      onClose();
+    } catch (e) {
+      message.error(extractApiError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      open={!!proxy}
+      title={`Give ${proxy?.exitIp ?? proxy?.host ?? ''} to an account`}
+      okText="Give"
+      confirmLoading={busy}
+      onOk={() => void submit()}
+      onCancel={onClose}
+    >
+      <Typography.Paragraph type="secondary">
+        Admin override: the account's own state choice and the subnet limit are skipped. The account must not have an IP
+        already.
+      </Typography.Paragraph>
+      <Input placeholder="Easy DAT account email" value={email} onChange={(e) => setEmail(e.target.value)} onPressEnter={() => void submit()} />
+    </Modal>
+  );
+}

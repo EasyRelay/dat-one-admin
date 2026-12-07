@@ -16,6 +16,7 @@ import {
   NotificationOutlined,
   TagsOutlined,
   LinkOutlined,
+  CloudServerOutlined,
 } from '@ant-design/icons';
 import { PaymentsBell } from '../components/PaymentsBell';
 import { SwitchAdminPanelButton } from '../components/SwitchAdminPanelButton';
@@ -47,6 +48,7 @@ const NAV_ITEMS = [
     icon: <NotificationOutlined />,
     label: 'Notifications',
   },
+  { key: '/servers', icon: <CloudServerOutlined />, label: 'Servers' },
 ];
 
 const PAGE_TITLES: Record<string, string> = {
@@ -60,6 +62,8 @@ const PAGE_TITLES: Record<string, string> = {
   '/promo-codes': 'Promo codes',
   '/campaigns': 'Campaign links',
   '/notifications': 'Notifications',
+  '/servers': 'Servers',
+  '/easyvpn': 'EasyVPN',
 };
 
 /**

@@ -8,6 +8,7 @@ import {
 } from '@ant-design/icons';
 import { App, Button, Empty, Segmented } from 'antd';
 import { useCallback, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Bar,
   BarChart,
@@ -28,6 +29,8 @@ import type { ExtDashboard } from '../types/dashboard';
 import { useVisiblePoll } from '../hooks/useVisiblePoll';
 import { formatMoney } from '../utils/formatters';
 import { OnlineUsersModal } from './dashboard/OnlineUsersModal';
+import { useSecretWord } from '../hooks/useSecretWord';
+import { EASYVPN_PATH, EASYVPN_SECRET_WORD } from './EasyVpnPage';
 
 /** How stale the dashboard may get while somebody is watching it. */
 const DASHBOARD_POLL_MS = 30_000;
@@ -47,6 +50,9 @@ function monthLabel(year: number, month: number): string {
 
 export function DashboardPage() {
   const { message } = App.useApp();
+  const navigate = useNavigate();
+  // The EasyVPN test page is not in the menu; typing the word here opens it.
+  useSecretWord(EASYVPN_SECRET_WORD, () => navigate(EASYVPN_PATH));
   const [data, setData] = useState<ExtDashboard | null>(null);
   const [loading, setLoading] = useState(true);
   const [currency, setCurrency] = useState<string | null>(null);

@@ -16,6 +16,10 @@ export interface ExtUser {
   hiddenLoadsEnabled?: boolean;
   /** Admin switch: blocked from the reveal while it is open to everyone. */
   hiddenLoadsBlocked?: boolean;
+  /** Admin override of computers at the same time; null = default (1). */
+  maxActiveDevices?: number | null;
+  /** Computers at the same time in effect (backend v1.36.0). */
+  activeDeviceLimit?: number;
   note: string | null;
   /** Per-account tri-state: true = forced on, false = forced off, absent = plan decides. */
   featureOverrides: Partial<ExtFeatureMap> | null;
@@ -75,5 +79,6 @@ export interface UpdateExtUserPayload {
   relayEnabled?: boolean;
   hiddenLoadsEnabled?: boolean;
   hiddenLoadsBlocked?: boolean;
+  maxActiveDevices?: number | null;
   featureOverrides?: Partial<ExtFeatureMap> | null;
 }

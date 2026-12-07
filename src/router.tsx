@@ -14,6 +14,8 @@ import { PaymentsPage } from './pages/PaymentsPage';
 import { PromoCodesPage } from './pages/PromoCodesPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { CampaignsPage } from './pages/CampaignsPage';
+import { EasyVpnPage } from './pages/EasyVpnPage';
+import { ServersPage } from './pages/ServersPage';
 
 export const router = createBrowserRouter([
   {
@@ -40,6 +42,11 @@ export const router = createBrowserRouter([
           { path: 'promo-codes', element: <PromoCodesPage /> },
           { path: 'notifications', element: <NotificationsPage /> },
           { path: 'campaigns', element: <CampaignsPage /> },
+          { path: 'servers', element: <ServersPage /> },
+          // Hidden (not in the menu): typed "easyvpn" on the dashboard opens it.
+          // Each section has its own address: /easyvpn/access, /ips, /traffic, /domains.
+          { path: 'easyvpn', element: <EasyVpnPage /> },
+          { path: 'easyvpn/:section', element: <EasyVpnPage /> },
           // `/subscriptions` was folded into Users; old bookmarks still work.
           { path: 'subscriptions', element: <Navigate to="/users" replace /> },
         ],

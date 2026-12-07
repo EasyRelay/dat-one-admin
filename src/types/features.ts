@@ -5,7 +5,8 @@ export type ExtFeatureKey =
   | 'advancedFilter'
   | 'darkMode'
   | 'leftMenu'
-  | 'routeMap';
+  | 'routeMap'
+  | 'vpn';
 
 export type ExtFeatureMap = Record<ExtFeatureKey, boolean>;
 
@@ -17,6 +18,7 @@ export const EXT_FEATURE_LABELS: Record<ExtFeatureKey, string> = {
   darkMode: 'Dark mode',
   leftMenu: 'Left menu',
   routeMap: 'Route map',
+  vpn: 'VPN (US IP for DAT One)',
 };
 
 export const EXT_FEATURE_KEYS = Object.keys(
@@ -32,5 +34,6 @@ export function defaultFeatures(value = false): ExtFeatureMap {
     darkMode: value,
     leftMenu: value,
     routeMap: value,
+    vpn: value,
   };
 }

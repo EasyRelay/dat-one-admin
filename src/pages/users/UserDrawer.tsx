@@ -7,6 +7,7 @@ import {
   Form,
   Input,
   Progress,
+  Select,
   Space,
   Spin,
   Switch,
@@ -324,6 +325,14 @@ export function UserDrawer({
     void runAction(
       () => updateUser(user.id, { hiddenLoadsBlocked: blocked }),
       blocked ? 'Hidden-load reveal blocked for this account' : 'Hidden-load reveal unblocked for this account',
+    );
+  }
+
+  function handleDeviceLimit(value: number | null) {
+    if (!user) return;
+    void runAction(
+      () => updateUser(user.id, { maxActiveDevices: value }),
+      value === null ? 'Back to the default: one computer at a time' : `Up to ${value} computers at the same time`,
     );
   }
 
@@ -730,6 +739,22 @@ export function UserDrawer({
         />
         {!user.removed && (
           <>
+            <SettingRow
+              title="Computers at the same time"
+              text="How many computers may use Easy DAT with this account at once. A new computer takes over from the one used least recently; that one shows “Use Easy DAT here”."
+              control={
+                <Select<number | null>
+                  style={{ width: 130 }}
+                  value={user.maxActiveDevices ?? null}
+                  disabled={busy}
+                  onChange={handleDeviceLimit}
+                  options={[
+                    { value: null, label: 'Default (1)' },
+                    ...[1, 2, 3, 4, 5, 10].map((n) => ({ value: n, label: String(n) })),
+                  ]}
+                />
+              }
+            />
             <SettingRow
               title="Live-search relay"
               text="Use this account’s open DAT One tabs for live search. Off disconnects them; the account keeps working."

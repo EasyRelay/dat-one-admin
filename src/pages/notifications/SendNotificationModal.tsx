@@ -7,13 +7,12 @@ import {
   Modal,
   Radio,
   Select,
-  Spin,
 } from 'antd';
 import dayjs from 'dayjs';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { createNotification } from '../../api/notifications.api';
-import { listUsers } from '../../api/users.api';
 import { extractApiError } from '../../api/client';
+import { AccountPicker } from '../../components/AccountPicker';
 import { formModalProps } from '../../theme/modal';
 import type {
   ExtAdminNotification,
@@ -65,67 +64,6 @@ export function SendNotificationModal({ open, user, onClose, onSent }: Props) {
         />
       )}
     </Modal>
-  );
-}
-
-function UserPicker({
-  value,
-  onChange,
-}: {
-  value?: string;
-  onChange?: (value: string) => void;
-}) {
-  const { message } = App.useApp();
-  const [options, setOptions] = useState<{ value: string; label: string }[]>(
-    [],
-  );
-  const [loading, setLoading] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-  const requestId = useRef(0);
-
-  const search = (text: string) => {
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(async () => {
-      const id = ++requestId.current;
-      setLoading(true);
-      try {
-        const page = await listUsers({
-          search: text.trim() || undefined,
-          limit: 20,
-          removed: false,
-        });
-        if (id !== requestId.current) return;
-        setOptions(
-          page.items.map((row) => ({
-            value: row.id,
-            label: row.name ? `${row.email} (${row.name})` : row.email,
-          })),
-        );
-      } catch (err) {
-        void message.error(extractApiError(err));
-      } finally {
-        if (id === requestId.current) setLoading(false);
-      }
-    }, 300);
-  };
-
-  useEffect(() => {
-    search('');
-    return () => window.clearTimeout(timer.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  return (
-    <Select
-      showSearch
-      value={value}
-      onChange={onChange}
-      placeholder="Search by email or name"
-      filterOption={false}
-      onSearch={search}
-      options={options}
-      notFoundContent={loading ? <Spin size="small" /> : 'No accounts found'}
-    />
   );
 }
 
@@ -195,7 +133,7 @@ function SendNotificationForm({
               label="Account"
               rules={[{ required: true, message: 'Pick an account' }]}
             >
-              <UserPicker />
+              <AccountPicker />
             </Form.Item>
           ) : (
             <Alert
