@@ -38,6 +38,7 @@ interface FormValues {
   replyDeleteMinutes: number | null;
   limitDeleteSeconds: number | null;
   inlinePickDeleteMinutes: number | null;
+  activateDeleteMinutes: number | null;
 }
 
 interface Props {
@@ -100,6 +101,7 @@ export function TollBotLimitsModal({ open, onClose, onSaved }: Props) {
           replyDeleteMinutes: loaded.replyDeleteMinutes,
           limitDeleteSeconds: loaded.limitDeleteSeconds,
           inlinePickDeleteMinutes: loaded.inlinePickDeleteMinutes,
+          activateDeleteMinutes: loaded.activateDeleteMinutes ?? null,
         });
       })
       .catch((err: unknown) => void message.error(extractApiError(err)));
@@ -127,6 +129,15 @@ export function TollBotLimitsModal({ open, onClose, onSaved }: Props) {
           values.inlinePickDeleteMinutes,
           settings.inlinePickDeleteMinutesDefault,
         ),
+        // Sent only to a backend that knows it (older ones refuse unknown fields).
+        ...(settings.activateDeleteMinutesDefault !== undefined
+          ? {
+              activateDeleteMinutes: numberOrDefault(
+                values.activateDeleteMinutes,
+                settings.activateDeleteMinutesDefault,
+              ),
+            }
+          : {}),
       });
       void message.success('Settings saved');
       onSaved(saved);
@@ -331,13 +342,29 @@ export function TollBotLimitsModal({ open, onClose, onSaved }: Props) {
               style={{ width: 180 }}
             />
           </Form.Item>
+          {settings.activateDeleteMinutes !== undefined && settings.activateDeleteMinutesDefault !== undefined ? (
+            <Form.Item
+              name="activateDeleteMinutes"
+              label="Delete activation messages in a group after"
+              extra={`How to switch the bot on from Easy DAT, "already activated", an expired connect link. 0 = never. Empty = default (${minutesText(settings.activateDeleteMinutesDefault)}). Now: ${minutesText(settings.activateDeleteMinutes)}. At most 2760 min (46 h). In the private chat these messages are never deleted.`}
+            >
+              <InputNumber
+                min={0}
+                max={2760}
+                precision={0}
+                placeholder={String(settings.activateDeleteMinutesDefault)}
+                suffix="min"
+                style={{ width: 180 }}
+              />
+            </Form.Item>
+          ) : null}
 
           <Divider titlePlacement="start">Groups</Divider>
           <Form.Item
             name="newGroupsEnabled"
-            label="New groups can use the bot right away"
+            label="Groups can be activated from the Easy DAT extension"
             valuePropName="checked"
-            extra="Off (default): a group the bot is added to stays off until you switch it on in the Groups tab."
+            extra="On: any Easy DAT user can switch the bot on in one group of theirs (Profile → Telegram toll bot → Connect a group); a group not activated gets a how-to. Off (default): only groups you switch On in the Groups tab work. Your On / Off always wins."
           >
             <Switch />
           </Form.Item>
@@ -345,9 +372,9 @@ export function TollBotLimitsModal({ open, onClose, onSaved }: Props) {
           <Divider titlePlacement="start">Private chat</Divider>
           <Form.Item
             name="privateChatEnabled"
-            label="Everyone can calculate in a private chat with the bot"
+            label="Private chat can be activated from the Easy DAT extension"
             valuePropName="checked"
-            extra="Off (default): lanes work in groups; in the private chat only users you allow in the Users list (Private chat column). Directions always arrive there."
+            extra="On: an Easy DAT user can connect one Telegram (Profile → Telegram toll bot → Connect Telegram) and calculate in the private chat; others get a how-to. Off (default): only users you allow in the Users list (Private column). Directions always arrive there."
             style={{ marginBottom: 0 }}
           >
             <Switch />

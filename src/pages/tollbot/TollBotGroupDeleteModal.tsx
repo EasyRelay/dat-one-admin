@@ -1,0 +1,167 @@
+import { App, Button, Form, InputNumber, Modal, Skeleton } from 'antd';
+import { useEffect, useState } from 'react';
+import { extractApiError } from '../../api/client';
+import { getTollBotSettings, setTollBotGroupDeleteTimes } from '../../api/toll-bot.api';
+import type { TollBotGroup, TollBotGroupDeleteTimes, TollBotSettings } from '../../types/toll-bot';
+
+interface Props {
+  group: TollBotGroup | null;
+  onClose: () => void;
+  onSaved: (group: TollBotGroup) => void;
+}
+
+const EMPTY: TollBotGroupDeleteTimes = {
+  replyDeleteMinutes: null,
+  limitDeleteSeconds: null,
+  inlinePickDeleteMinutes: null,
+  activateDeleteMinutes: null,
+};
+
+/** "5 min", "never", "1 h", "1 h 30 min". */
+function minutesText(minutes: number): string {
+  if (minutes === 0) return 'never';
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (!hours) return `${rest} min`;
+  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+}
+
+function secondsText(seconds: number): string {
+  return seconds === 0 ? 'never' : `${seconds} s`;
+}
+
+/** Empty field = null = the bot-wide Settings value. */
+function orNull(value: number | null | undefined): number | null {
+  return value == null ? null : value;
+}
+
+/**
+ * One group's own auto-delete times. An empty field follows the bot-wide
+ * Settings (shown as the placeholder); 0 = never delete.
+ */
+export function TollBotGroupDeleteModal({ group, onClose, onSaved }: Props) {
+  const { message } = App.useApp();
+  const [form] = Form.useForm<TollBotGroupDeleteTimes>();
+  const [settings, setSettings] = useState<TollBotSettings | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!group) return;
+    form.setFieldsValue(group.deleteTimes ?? EMPTY);
+    getTollBotSettings()
+      .then(setSettings)
+      .catch((err: unknown) => void message.error(extractApiError(err)));
+  }, [group, form, message]);
+
+  async function save(times: TollBotGroupDeleteTimes) {
+    if (!group) return;
+    setSaving(true);
+    try {
+      const saved = await setTollBotGroupDeleteTimes(group.chatId, {
+        replyDeleteMinutes: orNull(times.replyDeleteMinutes),
+        limitDeleteSeconds: orNull(times.limitDeleteSeconds),
+        inlinePickDeleteMinutes: orNull(times.inlinePickDeleteMinutes),
+        activateDeleteMinutes: orNull(times.activateDeleteMinutes),
+      });
+      const isDefault = Object.values(times).every((value) => value == null);
+      void message.success(isDefault ? 'Group reset to default' : 'Auto-delete saved for this group');
+      onSaved(saved);
+      onClose();
+    } catch (err) {
+      void message.error(extractApiError(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const global = (value: number | undefined, text: (n: number) => string) =>
+    value === undefined ? 'Settings value' : `Settings: ${text(value)}`;
+
+  return (
+    <Modal
+      open={group !== null}
+      title={`Auto-delete · ${group?.title || 'Untitled group'}`}
+      onCancel={onClose}
+      destroyOnHidden
+      footer={[
+        <Button key="reset" onClick={() => void save(EMPTY)} disabled={saving}>
+          Reset to default
+        </Button>,
+        <Button key="cancel" onClick={onClose}>
+          Cancel
+        </Button>,
+        <Button key="save" type="primary" loading={saving} onClick={() => form.submit()}>
+          Save
+        </Button>,
+      ]}
+    >
+      {settings ? (
+        <Form form={form} layout="vertical" onFinish={(values) => void save(values)}>
+          <p className="cell-sub" style={{ marginTop: 0 }}>
+            Only for this group. Empty = the value in Settings; 0 = never delete. Applies to messages sent from now
+            on.
+          </p>
+          <Form.Item
+            name="replyDeleteMinutes"
+            label="Toll answer and other replies"
+            extra={global(settings.replyDeleteMinutes, minutesText)}
+          >
+            <InputNumber
+              min={0}
+              max={2760}
+              precision={0}
+              placeholder={String(settings.replyDeleteMinutes)}
+              suffix="min"
+              style={{ width: 180 }}
+            />
+          </Form.Item>
+          <Form.Item
+            name="limitDeleteSeconds"
+            label="Daily-limit message"
+            extra={global(settings.limitDeleteSeconds, secondsText)}
+          >
+            <InputNumber
+              min={0}
+              max={3600}
+              precision={0}
+              placeholder={String(settings.limitDeleteSeconds)}
+              suffix="sec"
+              style={{ width: 180 }}
+            />
+          </Form.Item>
+          <Form.Item
+            name="inlinePickDeleteMinutes"
+            label="Lane picked with the inline list"
+            extra={`${global(settings.inlinePickDeleteMinutes, minutesText)} · the bot must be an admin allowed to delete messages`}
+          >
+            <InputNumber
+              min={0}
+              max={2760}
+              precision={0}
+              placeholder={String(settings.inlinePickDeleteMinutes)}
+              suffix="min"
+              style={{ width: 180 }}
+            />
+          </Form.Item>
+          <Form.Item
+            name="activateDeleteMinutes"
+            label="Activation messages (how-to, already activated, disconnected)"
+            extra={global(settings.activateDeleteMinutes, minutesText)}
+            style={{ marginBottom: 0 }}
+          >
+            <InputNumber
+              min={0}
+              max={2760}
+              precision={0}
+              placeholder={settings.activateDeleteMinutes === undefined ? '' : String(settings.activateDeleteMinutes)}
+              suffix="min"
+              style={{ width: 180 }}
+            />
+          </Form.Item>
+        </Form>
+      ) : (
+        <Skeleton active paragraph={{ rows: 6 }} />
+      )}
+    </Modal>
+  );
+}

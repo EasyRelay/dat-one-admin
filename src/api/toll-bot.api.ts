@@ -1,6 +1,8 @@
 import { api } from './client';
 import type {
   TollBotGroup,
+  TollBotGroupAccess,
+  TollBotGroupDeleteTimes,
   TollBotGroups,
   TollBotSettings,
   TollBotUser,
@@ -69,17 +71,29 @@ export async function listTollBotGroups(params: {
   skip: number;
   limit: number;
   search?: string;
-  enabled?: boolean;
+  access?: TollBotGroupAccess;
 }): Promise<TollBotGroups> {
   const { data } = await api.get<TollBotGroups>(GROUPS, { params });
   return data;
 }
 
-/** Switch a group on or off (effective on its next message). */
-export async function setTollBotGroupEnabled(
+/**
+ * The admin's switch on a group: on / off, or auto (works while an Easy DAT
+ * account has it linked). Effective on its next message.
+ */
+export async function setTollBotGroupAccess(
   chatId: number,
-  enabled: boolean,
+  access: TollBotGroupAccess,
 ): Promise<TollBotGroup> {
-  const { data } = await api.patch<TollBotGroup>(`${GROUPS}/${chatId}`, { enabled });
+  const { data } = await api.patch<TollBotGroup>(`${GROUPS}/${chatId}`, { access });
+  return data;
+}
+
+/** A group's own auto-delete times (null = back to the Settings value). */
+export async function setTollBotGroupDeleteTimes(
+  chatId: number,
+  times: TollBotGroupDeleteTimes,
+): Promise<TollBotGroup> {
+  const { data } = await api.patch<TollBotGroup>(`${GROUPS}/${chatId}`, times);
   return data;
 }

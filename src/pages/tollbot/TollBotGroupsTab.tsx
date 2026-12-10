@@ -1,17 +1,53 @@
-import { LinkOutlined, SearchOutlined, TeamOutlined } from '@ant-design/icons';
-import { App, Avatar, Button, Input, Segmented, Space, Switch, Table, Tag, Tooltip } from 'antd';
+import { ClockCircleOutlined, LinkOutlined, SearchOutlined, TeamOutlined } from '@ant-design/icons';
+import { App, Avatar, Button, Input, Segmented, Space, Table, Tag, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { extractApiError } from '../../api/client';
-import { listTollBotGroups, setTollBotGroupEnabled } from '../../api/toll-bot.api';
+import { listTollBotGroups, setTollBotGroupAccess } from '../../api/toll-bot.api';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
-import type { TollBotGroup, TollBotGroups } from '../../types/toll-bot';
+import type { TollBotGroup, TollBotGroupAccess, TollBotGroups } from '../../types/toll-bot';
 import { formatDayTime } from '../../utils/formatters';
+import { TollBotGroupDeleteModal } from './TollBotGroupDeleteModal';
 
 const POLL_MS = 30_000;
 
-type EnabledFilter = 'all' | 'on' | 'off';
+type AccessFilter = 'all' | TollBotGroupAccess;
+
+/** A row from an older backend has no `access`: its `enabled` was the switch. */
+function accessOf(group: TollBotGroup): TollBotGroupAccess {
+  return group.access ?? (group.enabled ? 'on' : 'off');
+}
+
+const ACCESS_LABEL: Record<TollBotGroupAccess, string> = {
+  auto: 'Auto',
+  on: 'On',
+  off: 'Off',
+};
+
+/** Whether lanes are calculated there now, and why not. */
+function workTag(group: TollBotGroup) {
+  switch (group.status) {
+    case 'active':
+      return <Tag color="green">Works</Tag>;
+    case 'admin_off':
+      return <Tag color="red">Off (admin)</Tag>;
+    case 'closed':
+      return (
+        <Tooltip title="Activating from Easy DAT is switched off in Settings">
+          <Tag>Not on</Tag>
+        </Tooltip>
+      );
+    case 'not_activated':
+      return (
+        <Tooltip title="Waiting for someone to connect it from the Easy DAT extension">
+          <Tag color="orange">Not activated</Tag>
+        </Tooltip>
+      );
+    default:
+      return group.enabled ? <Tag color="green">Works</Tag> : <Tag color="red">Off</Tag>;
+  }
+}
 
 /** The bot is still in the group (it was not removed or kicked). */
 function botIsIn(group: TollBotGroup): boolean {
@@ -35,18 +71,28 @@ function statusTag(group: TollBotGroup) {
 
 /**
  * The Telegram groups the toll bot is in. A group appears when the bot is
- * added to it or first used there, switched off; the switch decides whether
- * people there may calculate lanes (off = the bot points them to a private chat).
+ * added to it or first used there, on Auto: it works once someone connects it
+ * from the Easy DAT extension (while Settings allows that). On / Off are the
+ * admin's own decision and win; nobody can activate an Off group.
  */
 export function TollBotGroupsTab() {
   const { message } = App.useApp();
   const [data, setData] = useState<TollBotGroups | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<EnabledFilter>('all');
+  const [filter, setFilter] = useState<AccessFilter>('all');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [deleteGroup, setDeleteGroup] = useState<TollBotGroup | null>(null);
+
+  function replaceRow(updated: TollBotGroup) {
+    setData((prev) =>
+      prev
+        ? { ...prev, items: prev.items.map((row) => (row.chatId === updated.chatId ? updated : row)) }
+        : prev,
+    );
+  }
   const debouncedSearch = useDebouncedValue(search);
 
   const load = useCallback(async () => {
@@ -56,7 +102,7 @@ export function TollBotGroupsTab() {
           skip: (page - 1) * pageSize,
           limit: pageSize,
           search: debouncedSearch.trim() || undefined,
-          enabled: filter === 'all' ? undefined : filter === 'on',
+          access: filter === 'all' ? undefined : filter,
         }),
       );
     } catch (err) {
@@ -78,19 +124,17 @@ export function TollBotGroupsTab() {
     void load();
   }, [load]);
 
-  async function toggle(group: TollBotGroup, enabled: boolean) {
+  async function setAccess(group: TollBotGroup, access: TollBotGroupAccess) {
     setBusyId(group.chatId);
     try {
-      const updated = await setTollBotGroupEnabled(group.chatId, enabled);
-      setData((prev) =>
-        prev
-          ? {
-              ...prev,
-              items: prev.items.map((row) => (row.chatId === updated.chatId ? updated : row)),
-            }
-          : prev,
+      replaceRow(await setTollBotGroupAccess(group.chatId, access));
+      void message.success(
+        access === 'on'
+          ? 'Group switched on'
+          : access === 'off'
+            ? 'Group switched off'
+            : 'Group set to Auto (works while an Easy DAT account has it connected)',
       );
-      void message.success(enabled ? 'Group switched on' : 'Group switched off');
     } catch (err) {
       void message.error(extractApiError(err));
     } finally {
@@ -154,23 +198,87 @@ export function TollBotGroupsTab() {
       ),
     },
     {
+      title: 'Activated by',
+      width: 220,
+      render: (_, group) =>
+        group.linkedEmail ? (
+          <div style={{ minWidth: 0 }}>
+            <div>{group.linkedEmail}</div>
+            <div className="cell-sub">
+              {group.linkedAt ? formatDayTime(group.linkedAt) : null}
+              {group.linkedByTelegramId ? (
+                <>
+                  {' · '}
+                  <a href={`tg://user?id=${group.linkedByTelegramId}`}>Telegram</a>
+                </>
+              ) : null}
+            </div>
+          </div>
+        ) : accessOf(group) === 'on' ? (
+          <span className="cell-sub">Admin</span>
+        ) : (
+          <span className="cell-sub">—</span>
+        ),
+    },
+    {
       title: 'Works here',
-      width: 120,
+      width: 150,
       render: (_, group) => (
         <Space size={6}>
-          <Switch
-            size="small"
-            checked={group.enabled}
-            loading={busyId === group.chatId}
-            onChange={(enabled) => void toggle(group, enabled)}
-          />
-          {!group.enabled ? <Tag color="red">Off</Tag> : null}
+          {workTag(group)}
           {group.enabled && !botIsIn(group) ? (
             <Tooltip title="The bot is no longer in this group">
               <Tag>Not in group</Tag>
             </Tooltip>
           ) : null}
         </Space>
+      ),
+    },
+    {
+      title: 'Auto-delete',
+      width: 130,
+      render: (_, group) => {
+        const times = group.deleteTimes;
+        if (!times) return <span className="cell-sub">—</span>;
+        const custom = [
+          times.replyDeleteMinutes !== null ? `Replies: ${times.replyDeleteMinutes} min` : null,
+          times.limitDeleteSeconds !== null ? `Daily limit: ${times.limitDeleteSeconds} s` : null,
+          times.inlinePickDeleteMinutes !== null ? `Inline pick: ${times.inlinePickDeleteMinutes} min` : null,
+          times.activateDeleteMinutes !== null ? `Activation: ${times.activateDeleteMinutes} min` : null,
+        ].filter((line): line is string => line !== null);
+        return (
+          <Tooltip
+            title={
+              custom.length
+                ? custom.map((line) => <div key={line}>{line}</div>)
+                : 'Follows Settings → Auto-delete'
+            }
+          >
+            <Button size="small" icon={<ClockCircleOutlined />} onClick={() => setDeleteGroup(group)}>
+              {custom.length ? 'Custom' : 'Default'}
+            </Button>
+          </Tooltip>
+        );
+      },
+    },
+    {
+      title: (
+        <Tooltip title="Auto: works while an Easy DAT account has it connected. On / Off: your decision, always wins; nobody can activate an Off group.">
+          Admin switch
+        </Tooltip>
+      ),
+      width: 190,
+      render: (_, group) => (
+        <Segmented<TollBotGroupAccess>
+          size="small"
+          disabled={busyId === group.chatId}
+          value={accessOf(group)}
+          onChange={(next) => void setAccess(group, next)}
+          options={(['auto', 'on', 'off'] as const).map((value) => ({
+            value,
+            label: ACCESS_LABEL[value],
+          }))}
+        />
       ),
     },
   ];
@@ -189,7 +297,7 @@ export function TollBotGroupsTab() {
             setPage(1);
           }}
         />
-        <Segmented<EnabledFilter>
+        <Segmented<AccessFilter>
           value={filter}
           onChange={(next) => {
             setFilter(next);
@@ -197,6 +305,7 @@ export function TollBotGroupsTab() {
           }}
           options={[
             { value: 'all', label: 'All' },
+            { value: 'auto', label: 'Auto' },
             { value: 'on', label: 'On' },
             { value: 'off', label: 'Off' },
           ]}
@@ -209,7 +318,7 @@ export function TollBotGroupsTab() {
         columns={columns}
         dataSource={data?.items ?? []}
         locale={{ emptyText: 'The bot has not been added to a group yet' }}
-        scroll={{ x: 1010 }}
+        scroll={{ x: 1580 }}
         pagination={{
           current: page,
           pageSize,
@@ -222,6 +331,7 @@ export function TollBotGroupsTab() {
           },
         }}
       />
+      <TollBotGroupDeleteModal group={deleteGroup} onClose={() => setDeleteGroup(null)} onSaved={replaceRow} />
     </>
   );
 }

@@ -29,8 +29,11 @@ export interface TollBotUser {
   dailyLimit: number;
   /** Their own limit; null = the bot-wide default. */
   dailyLimitOverride: number | null;
-  /** May calculate in the bot's private chat while it is closed to everyone. */
+  /** Admin switch: may calculate in the bot's private chat whatever else is set. */
   privateAllowed: boolean;
+  /** Easy DAT account that linked this Telegram (private chat); null = none. */
+  linkedEmail?: string | null;
+  linkedAt?: string | null;
   lastLaneAt: string | null;
   recentLanes: TollBotRecentLane[];
   firstSeenAt: string;
@@ -67,9 +70,15 @@ export interface TollBotSettings {
   promoUrlSet: string | null;
   promoDefaultText: string;
   promoDefaultUrl: string;
-  /** New groups may use the bot at once (false = an admin switches them on). */
+  /**
+   * Groups may be activated from the Easy DAT extension (one per account);
+   * false = only groups an admin switched on work.
+   */
   newGroupsEnabled: boolean;
-  /** Everyone may calculate in the bot's private chat (false = allowed users only). */
+  /**
+   * The private chat may be activated from the Easy DAT extension (one
+   * Telegram per account); false = only users allowed here.
+   */
   privateChatEnabled: boolean;
   /**
    * true = only the first calc of the day may open every route;
@@ -91,6 +100,9 @@ export interface TollBotSettings {
   replyDeleteMinutesDefault: number;
   limitDeleteSecondsDefault: number;
   inlinePickDeleteMinutesDefault: number;
+  /** Group messages about activating from Easy DAT, minutes (backend 1.38.0+). */
+  activateDeleteMinutes?: number;
+  activateDeleteMinutesDefault?: number;
 }
 
 /** `classic` = the original copy page; `modern` = the Easy DAT site look. */
@@ -124,6 +136,7 @@ export interface UpdateTollBotSettings {
   replyDeleteMinutes?: number | null;
   limitDeleteSeconds?: number | null;
   inlinePickDeleteMinutes?: number | null;
+  activateDeleteMinutes?: number | null;
 }
 
 /** A Telegram group the toll bot is in (or was). */
@@ -134,7 +147,17 @@ export interface TollBotGroup {
   /** https://t.me/<username> for a public group. */
   link: string | null;
   type: string;
+  /** Lanes are calculated here now (status = active). */
   enabled: boolean;
+  /** The admin's switch: on / off win; auto = while an Easy DAT account has it linked. */
+  access?: TollBotGroupAccess;
+  status?: TollBotGroupStatus;
+  /** Easy DAT account that activated it. */
+  linkedEmail?: string | null;
+  linkedByTelegramId?: number | null;
+  linkedAt?: string | null;
+  /** This group's own auto-delete values; null each = the Settings value. */
+  deleteTimes?: TollBotGroupDeleteTimes;
   /** member / administrator / left / kicked… */
   botStatus: string | null;
   lanesTotal: number;
@@ -142,6 +165,23 @@ export interface TollBotGroup {
   lastSeenAt: string | null;
   firstSeenAt: string;
 }
+
+/** A group's own auto-delete values: null = the Settings value, 0 = never. */
+export interface TollBotGroupDeleteTimes {
+  replyDeleteMinutes: number | null;
+  limitDeleteSeconds: number | null;
+  inlinePickDeleteMinutes: number | null;
+  activateDeleteMinutes: number | null;
+}
+
+/** The admin's switch on a group. */
+export type TollBotGroupAccess = 'on' | 'off' | 'auto';
+
+/**
+ * active; admin_off; not_activated (auto, nobody activated it, activation
+ * open); closed (auto, activation from Easy DAT switched off in Settings).
+ */
+export type TollBotGroupStatus = 'active' | 'admin_off' | 'not_activated' | 'closed';
 
 export interface TollBotGroups {
   items: TollBotGroup[];

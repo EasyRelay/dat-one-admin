@@ -332,24 +332,32 @@ export function TollBotUsersPage() {
     },
     {
       title: (
-        <Tooltip title="May calculate lanes in a private chat with the bot. Groups always work; directions always arrive.">
+        <Tooltip title="Switch = you allow the private chat (always wins). Otherwise it works while an Easy DAT account has this Telegram connected and Settings allows that. Directions always arrive.">
           Private
         </Tooltip>
       ),
-      width: 100,
-      render: (_, user) =>
-        settings?.privateChatEnabled ? (
-          <Tooltip title="Open to everyone in Settings">
-            <Tag color="green">Everyone</Tag>
-          </Tooltip>
-        ) : (
+      width: 210,
+      render: (_, user) => (
+        <Space size={6} wrap>
           <Switch
             size="small"
             checked={user.privateAllowed}
             loading={busyId === user.telegramId}
             onChange={(allowed) => void togglePrivate(user, allowed)}
           />
-        ),
+          {user.linkedEmail ? (
+            <Tooltip
+              title={`Connected from Easy DAT${user.linkedAt ? ` on ${formatDayTime(user.linkedAt)}` : ''}${
+                settings && !settings.privateChatEnabled ? ' — paused: activating from Easy DAT is off in Settings' : ''
+              }`}
+            >
+              <Tag color={settings?.privateChatEnabled === false ? 'default' : 'green'}>
+                {user.linkedEmail}
+              </Tag>
+            </Tooltip>
+          ) : null}
+        </Space>
+      ),
     },
     {
       title: 'Access',
