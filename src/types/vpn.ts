@@ -94,6 +94,9 @@ export interface VpnSyncOrder {
 /** POST /ext-admin/vpn/proxies/sync/catproxies */
 export interface VpnSyncResult {
   provider: string;
+  /** Which account was pulled (backend v1.46.0): an account id or 'env'. */
+  accountId?: string;
+  accountLabel?: string;
   orders: VpnSyncOrder[];
   created: number;
   updated: number;
@@ -135,4 +138,65 @@ export interface VpnHost {
   route: boolean;
   reviewed: boolean;
   note: string | null;
+}
+
+/** Which CatProxies API a key opens. */
+export type VpnProviderApiKind = 'user' | 'reseller';
+
+/** GET /ext-admin/vpn/provider-accounts (backend v1.46.0). */
+export interface VpnProviderAccount {
+  /** Account id, or 'env' for the server key (CATPROXIES_API_KEY). */
+  id: string;
+  label: string;
+  kind: VpnProviderApiKind;
+  /** Last 4 characters of the key. */
+  keyHint: string;
+  email: string | null;
+  lastSyncAt: string | null;
+  createdAt: string | null;
+  /** The server env key: cannot be removed from the admin. */
+  fromEnv: boolean;
+}
+
+/** EasyVPN renewals (backend v1.47.0). */
+export type VpnRenewAction = 'now' | 'day' | 'skip';
+export type VpnRenewalStatus = 'pending' | 'scheduled' | 'renewing' | 'done' | 'partial' | 'failed' | 'cancelled';
+
+export interface VpnRenewalSettings {
+  /** null = alerts go to the owner's private chat. */
+  managementChat: { chatId: number; title: string | null } | null;
+  approvers: { telegramId: number; username: string | null; name: string }[];
+  groups: { chatId: number; title: string; botStatus: string | null }[];
+  tollBotConfigured: boolean;
+  ownerChatConfigured: boolean;
+  maxApprovers: number;
+}
+
+export interface VpnRenewalItem {
+  id: string;
+  status: VpnRenewalStatus;
+  createdAt: string;
+  firstExpiresAt: string;
+  renewAt: string | null;
+  finishedAt: string | null;
+  plans: number;
+  ips: number;
+  totalCost: number;
+  renewed: number;
+  request: { action: VpnRenewAction; byName: string; at: string } | null;
+  decisions: { action: VpnRenewAction; approved: boolean; requestedBy: string; decidedBy: string; at: string }[];
+  pendingSends: number;
+}
+
+/** GET /ext-admin/vpn/history (backend v1.47.0). */
+export interface VpnAssignmentRecord {
+  exitIp: string;
+  email: string;
+  userId: string;
+  source: 'switch-on' | 'state-pick' | 'admin';
+  assignedAt: string;
+  /** null = still with the account. */
+  endedAt: string | null;
+  endReason: 'released' | 'retired' | null;
+  providerOrderId: string | null;
 }

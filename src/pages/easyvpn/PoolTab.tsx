@@ -29,6 +29,10 @@ import {
   retireVpnProxy,
   syncVpnProxiesFromCatProxies,
   updateVpnProxy,
+  addVpnProviderAccount,
+  getVpnHistory,
+  listVpnProviderAccounts,
+  removeVpnProviderAccount,
 } from '../../api/vpn.api';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import {
@@ -40,6 +44,9 @@ import {
   type VpnProxyStatus,
   type VpnSummary,
   type VpnSyncResult,
+  type VpnProviderAccount,
+  type VpnAssignmentRecord,
+  type VpnProviderApiKind,
 } from '../../types/vpn';
 import { RefreshButton } from './RefreshButton';
 import { ago, daysUntil } from './vpnFormat';
@@ -66,6 +73,7 @@ export function PoolTab() {
   const [page, setPage] = useState(1);
   const [importOpen, setImportOpen] = useState(false);
   const [assignFor, setAssignFor] = useState<VpnProxy | null>(null);
+  const [historyFor, setHistoryFor] = useState<VpnProxy | null>(null);
   const [syncOpen, setSyncOpen] = useState(false);
 
   const load = useCallback(async () => {
@@ -160,6 +168,7 @@ export function PoolTab() {
       render: (_, p) => {
         const items = [
           { key: 'state', label: 'Set state…', onClick: () => editState(p) },
+          { key: 'history', label: 'History…', onClick: () => setHistoryFor(p) },
           ...(p.status === 'available' || p.status === 'cooldown'
             ? [{ key: 'assign', label: 'Give to an account…', onClick: () => setAssignFor(p) }]
             : []),
@@ -269,12 +278,7 @@ export function PoolTab() {
       ) : null}
 
       <Space wrap style={{ marginBottom: 12 }}>
-        <Button
-          type="primary"
-          disabled={!summary?.catproxiesConfigured}
-          title={summary?.catproxiesConfigured ? undefined : 'Set CATPROXIES_API_KEY in the backend env first'}
-          onClick={() => setSyncOpen(true)}
-        >
+        <Button type="primary" onClick={() => setSyncOpen(true)}>
           Pull from CatProxies
         </Button>
         <Button onClick={() => setImportOpen(true)}>Add IPs by hand</Button>
@@ -324,6 +328,7 @@ export function PoolTab() {
 
       <SyncModal open={syncOpen} onClose={() => setSyncOpen(false)} onDone={() => void load()} />
       <ImportModal open={importOpen} onClose={() => setImportOpen(false)} onDone={() => void load()} />
+      <HistoryModal proxy={historyFor} onClose={() => setHistoryFor(null)} />
       <AssignModal proxy={assignFor} onClose={() => setAssignFor(null)} onDone={() => void load()} />
     </div>
   );
@@ -348,11 +353,31 @@ function SyncModal({ open, onClose, onDone }: { open: boolean; onClose: () => vo
   const { message } = App.useApp();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<VpnSyncResult | null>(null);
+  const [accounts, setAccounts] = useState<VpnProviderAccount[] | null>(null);
+  const [accountId, setAccountId] = useState<string | undefined>();
+  const [adding, setAdding] = useState(false);
+
+  const loadAccounts = useCallback(async () => {
+    try {
+      const items = await listVpnProviderAccounts();
+      setAccounts(items);
+      setAccountId((cur) => (cur && items.some((a) => a.id === cur) ? cur : items[0]?.id));
+    } catch (e) {
+      message.error(extractApiError(e));
+      setAccounts([]);
+    }
+  }, [message]);
+
 
   async function run() {
+    if (!accountId) {
+      message.warning('Add or pick a CatProxies account first');
+      return;
+    }
     setBusy(true);
     try {
-      const r = await syncVpnProxiesFromCatProxies();
+      const r = await syncVpnProxiesFromCatProxies(accountId);
+      void loadAccounts();
       setResult(r);
       onDone();
       message.success(`${r.created} new, ${r.updated} updated`);
@@ -368,6 +393,10 @@ function SyncModal({ open, onClose, onDone }: { open: boolean; onClose: () => vo
       open={open}
       title="Pull IPs from CatProxies"
       okText={result ? 'Pull again' : 'Pull'}
+      okButtonProps={{ disabled: !accountId }}
+      afterOpenChange={(isOpen) => {
+        if (isOpen) void loadAccounts();
+      }}
       confirmLoading={busy}
       onOk={() => void run()}
       onCancel={() => {
@@ -377,8 +406,23 @@ function SyncModal({ open, onClose, onDone }: { open: boolean; onClose: () => vo
       width={680}
       destroyOnHidden
     >
+      <ProviderAccounts
+        accounts={accounts}
+        accountId={accountId}
+        onPick={(id) => {
+          setAccountId(id);
+          setResult(null);
+        }}
+        adding={adding}
+        setAdding={setAdding}
+        onChanged={(items) => {
+          setAccounts(items);
+          setAccountId((cur) => (cur && items.some((a) => a.id === cur) ? cur : items[items.length - 1]?.id));
+        }}
+      />
       <Typography.Paragraph type="secondary">
-        Reads the ISP plans on your CatProxies account (Dedicated and Custom ISP) and adds their IPs here. State and city
+        Reads the ISP plans on the chosen CatProxies account (Dedicated and Custom ISP; reseller store orders through a
+        Reseller API key) and adds their IPs here. State and city
         come from ipinfo.io. The price per IP is the plan's renewal price at CatProxies (per 30 days, before VAT); the
         password and end date are refreshed too. Nothing is bought or renewed: do that on catproxies.com, then pull again.
       </Typography.Paragraph>
@@ -394,8 +438,8 @@ function SyncModal({ open, onClose, onDone }: { open: boolean; onClose: () => vo
                 {result.orders.length === 0 ? <div>No ISP plans on the CatProxies account.</div> : null}
                 {result.needsState ? (
                   <div>
-                    {result.needsState} new IP(s) have no US state (ipinfo did not place them). Set it with Actions → Set
-                    state, otherwise they are never given out.
+                    {result.needsState} new IP(s) have no US state (ipinfo did not place them). They are still given out;
+                    set the state with Actions if you want it shown here.
                   </div>
                 ) : null}
                 {result.missing ? (
@@ -436,6 +480,195 @@ function SyncModal({ open, onClose, onDone }: { open: boolean; onClose: () => vo
           />
         </>
       ) : null}
+    </Modal>
+  );
+}
+
+/** The CatProxies accounts to pull from: pick one, add one (User or Reseller API key), remove one. */
+function ProviderAccounts({
+  accounts,
+  accountId,
+  onPick,
+  adding,
+  setAdding,
+  onChanged,
+}: {
+  accounts: VpnProviderAccount[] | null;
+  accountId: string | undefined;
+  onPick: (id: string) => void;
+  adding: boolean;
+  setAdding: (v: boolean) => void;
+  onChanged: (items: VpnProviderAccount[]) => void;
+}) {
+  const { message, modal } = App.useApp();
+  const [form] = Form.useForm<{ label: string; kind: VpnProviderApiKind; apiKey: string }>();
+  const [saving, setSaving] = useState(false);
+
+  async function save() {
+    const values = await form.validateFields();
+    setSaving(true);
+    try {
+      const items = await addVpnProviderAccount({ ...values, label: values.label.trim(), apiKey: values.apiKey.trim() });
+      message.success('Account added');
+      form.resetFields();
+      setAdding(false);
+      onChanged(items);
+    } catch (e) {
+      message.error(extractApiError(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function remove(a: VpnProviderAccount) {
+    modal.confirm({
+      title: `Forget "${a.label}"?`,
+      content: 'Its IPs stay in the pool. Add the key again to pull from it later.',
+      okText: 'Forget',
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          onChanged(await removeVpnProviderAccount(a.id));
+        } catch (e) {
+          message.error(extractApiError(e));
+        }
+      },
+    });
+  }
+
+  return (
+    <Card size="small" style={{ marginBottom: 12 }} title="CatProxies account">
+      {accounts === null ? (
+        <Typography.Text type="secondary">Loading…</Typography.Text>
+      ) : accounts.length === 0 ? (
+        <Typography.Text type="secondary">No account yet. Add one below.</Typography.Text>
+      ) : (
+        <Space direction="vertical" style={{ width: '100%' }} size={4}>
+          {accounts.map((a) => (
+            <div
+              key={a.id}
+              style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}
+              onClick={() => onPick(a.id)}
+            >
+              <input type="radio" readOnly checked={a.id === accountId} />
+              <b>{a.label}</b>
+              <Tag color={a.kind === 'reseller' ? 'purple' : 'blue'}>{a.kind === 'reseller' ? 'Reseller' : 'User'}</Tag>
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {a.email ?? ''} …{a.keyHint}
+                {a.lastSyncAt ? ` · pulled ${ago(a.lastSyncAt)}` : ''}
+              </Typography.Text>
+              <span style={{ flex: 1 }} />
+              {a.fromEnv ? (
+                <Tag>server env</Tag>
+              ) : (
+                <Button
+                  size="small"
+                  danger
+                  type="text"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    remove(a);
+                  }}
+                >
+                  Forget
+                </Button>
+              )}
+            </div>
+          ))}
+        </Space>
+      )}
+      {adding ? (
+        <Form form={form} layout="vertical" style={{ marginTop: 12 }} initialValues={{ kind: 'reseller' }}>
+          <Row gutter={8}>
+            <Col span={10}>
+              <Form.Item name="label" label="Name" rules={[{ required: true, max: 60 }]}>
+                <Input placeholder="Company reseller" />
+              </Form.Item>
+            </Col>
+            <Col span={14}>
+              <Form.Item name="kind" label="API" rules={[{ required: true }]}>
+                <Select
+                  options={[
+                    { value: 'reseller', label: 'Reseller API (reseller store, /reseller/api)' },
+                    { value: 'user', label: 'User API (normal account, My Account → API Keys)' },
+                  ]}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Form.Item
+            name="apiKey"
+            label="API key"
+            extra="Checked with CatProxies before it is saved. Stored encrypted; never shown again."
+            rules={[{ required: true, min: 8 }]}
+          >
+            <Input.Password placeholder="cp_…" autoComplete="off" />
+          </Form.Item>
+          <Space>
+            <Button type="primary" loading={saving} onClick={() => void save()}>
+              Add account
+            </Button>
+            <Button onClick={() => setAdding(false)}>Cancel</Button>
+          </Space>
+        </Form>
+      ) : (
+        <Button size="small" style={{ marginTop: 10 }} onClick={() => setAdding(true)}>
+          + Add account
+        </Button>
+      )}
+    </Card>
+  );
+}
+
+/** Who had this IP and when (records kept for the reseller agreement). */
+function HistoryModal({ proxy, onClose }: { proxy: VpnProxy | null; onClose: () => void }) {
+  const { message } = App.useApp();
+  const [rows, setRows] = useState<VpnAssignmentRecord[] | null>(null);
+  const ip = proxy ? (proxy.exitIp ?? proxy.host) : '';
+
+  const load = useCallback(async () => {
+    if (!ip) return;
+    try {
+      setRows(await getVpnHistory({ ip }));
+    } catch (e) {
+      message.error(extractApiError(e));
+      setRows([]);
+    }
+  }, [ip, message]);
+  useVisiblePoll(load, 600_000);
+
+  return (
+    <Modal
+      open={!!proxy}
+      title={`History of ${ip}`}
+      footer={null}
+      onCancel={() => {
+        setRows(null);
+        onClose();
+      }}
+      width={720}
+      destroyOnHidden
+    >
+      <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
+        Kept for good: the CatProxies reseller agreement asks for these records for 12 months after a customer&apos;s last
+        plan. Records start with backend 1.47.0.
+      </Typography.Paragraph>
+      <Table<VpnAssignmentRecord>
+        rowKey={(r) => `${r.userId}-${r.assignedAt}`}
+        size="small"
+        loading={rows === null}
+        dataSource={rows ?? []}
+        pagination={false}
+        columns={[
+          { title: 'Account', dataIndex: 'email' },
+          { title: 'From', render: (_, r) => new Date(r.assignedAt).toLocaleString() },
+          {
+            title: 'Until',
+            render: (_, r) => (r.endedAt ? new Date(r.endedAt).toLocaleString() : <Tag color="blue">now</Tag>),
+          },
+          { title: 'How', width: 140, render: (_, r) => `${r.source}${r.endReason ? ` → ${r.endReason}` : ''}` },
+        ]}
+      />
     </Modal>
   );
 }

@@ -51,6 +51,12 @@ export interface ExtUser {
   easyrelayLinkKind?: 'provision' | 'otp' | null;
   easyrelayLinkedAt?: string | null;
   easyrelayVerifiedEmail?: string | null;
+  /** On the Easy DAT VPN list (backend v1.46.0). */
+  vpnAccess?: boolean;
+  /** Last call from Easy DAT Pro, at most hourly; null = never (backend v1.46.0). */
+  proSeenAt?: string | null;
+  /** Last call from LogistVPN, at most hourly; null = never (backend v1.46.0). */
+  logistvpnSeenAt?: string | null;
   /** When the one-time EasyRelay link bonus (+30 days) was given. */
   easyrelayBonusAt?: string | null;
 }

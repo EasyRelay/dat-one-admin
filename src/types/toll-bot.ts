@@ -158,6 +158,16 @@ export interface TollBotGroup {
   linkedAt?: string | null;
   /** This group's own auto-delete values; null each = the Settings value. */
   deleteTimes?: TollBotGroupDeleteTimes;
+  /** The bot deletes "X joined / left the group" messages here (backend 1.46.0+). */
+  deleteServiceMessages?: boolean;
+  /** Why join / left messages cannot be deleted, as last found; null = none known. */
+  serviceDeleteError?: TollBotServiceDeleteError | null;
+  /** Telegram's own error text for it. */
+  serviceDeleteErrorText?: string | null;
+  serviceDeleteErrorAt?: string | null;
+  /** Join / left messages the bot deleted here. */
+  serviceMessagesDeleted?: number;
+  lastServiceDeleteAt?: string | null;
   /** member / administrator / left / kicked… */
   botStatus: string | null;
   lanesTotal: number;
@@ -173,6 +183,13 @@ export interface TollBotGroupDeleteTimes {
   inlinePickDeleteMinutes: number | null;
   activateDeleteMinutes: number | null;
 }
+
+/**
+ * Why the bot cannot delete join / left messages in a group: not a group
+ * admin; an admin without "Delete messages"; no longer in the group; another
+ * Telegram refusal (text in serviceDeleteErrorText).
+ */
+export type TollBotServiceDeleteError = 'not_admin' | 'no_delete_right' | 'not_in_group' | 'failed';
 
 /** The admin's switch on a group. */
 export type TollBotGroupAccess = 'on' | 'off' | 'auto';

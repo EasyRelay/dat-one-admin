@@ -30,6 +30,8 @@ import {
 import { GrantPlanModal } from './users/GrantPlanModal';
 import { UserDrawer } from './users/UserDrawer';
 import { RevealSwitch } from './users/RevealSwitch';
+import { UsersUsageStrip } from './users/UsersUsageStrip';
+import { useIsV3 } from '../hooks/useUiStyle';
 
 type StatusFilter = 'active' | 'disabled';
 
@@ -53,7 +55,28 @@ const DAT_OPEN_REFRESH_MS = 20_000;
  * with different columns, and both opened the same edit dialog — so the same
  * account could be changed from two places with different consequences.
  */
+
+/** Signed in through Easy DAT Pro / LogistVPN (the extensions that carry the VPN). */
+function ProductTags({ user }: { user: ExtUser }) {
+  const seen = (at: string) => `Last used ${new Date(at).toLocaleString()}`;
+  return (
+    <>
+      {user.proSeenAt ? (
+        <Tag color="purple" style={{ marginInlineStart: 6 }} title={seen(user.proSeenAt)}>
+          Pro
+        </Tag>
+      ) : null}
+      {user.logistvpnSeenAt ? (
+        <Tag color="green" style={{ marginInlineStart: 6 }} title={seen(user.logistvpnSeenAt)}>
+          LogistVPN
+        </Tag>
+      ) : null}
+    </>
+  );
+}
+
 export function UsersPage() {
+  const v3 = useIsV3();
   const plans = usePlansStore((s) => s.plans);
   const [scope, setScope] = useState<Scope>('accounts');
   const [search, setSearch] = useState('');
@@ -192,6 +215,7 @@ export function UsersPage() {
                 ER linked
               </Tag>
             ) : null}
+            <ProductTags user={row} />
           </div>
         </div>
       ),
@@ -352,12 +376,14 @@ export function UsersPage() {
                 icon={<PlusOutlined />}
                 onClick={() => setGrantOpen(true)}
               >
-                Grant plan
+                {v3 ? 'Give plan' : 'Grant plan'}
               </Button>
             )}
           </Space>
         }
       />
+
+      {v3 ? <UsersUsageStrip /> : null}
 
       <div className="panel-card">
         <Segmented<Scope>
@@ -370,7 +396,7 @@ export function UsersPage() {
           }}
           options={[
             { value: 'accounts', label: 'Accounts' },
-            { value: 'hidden', label: 'Hidden' },
+            { value: 'hidden', label: v3 ? 'Test & team' : 'Hidden' },
             { value: 'archive', label: 'Archive' },
           ]}
           style={{ marginBottom: 16 }}

@@ -24,6 +24,8 @@ import { SwitchAdminPanelButton } from '../components/SwitchAdminPanelButton';
 import { useAuthStore } from '../store/auth.store';
 import { useThemeStore } from '../store/theme.store';
 import { emailFromToken } from '../utils/jwt';
+import { useIsV3 } from '../hooks/useUiStyle';
+import { AppLayoutV3 } from './AppLayoutV3';
 
 const { Sider, Header, Content } = Layout;
 
@@ -76,7 +78,12 @@ const NAV_PARENT: Record<string, string> = {
   '/toll-bot': '/tollguru',
 };
 
+/** v3 (change1) gets the redesigned shell; v2 and classic keep this one. */
 export function AppLayout() {
+  return useIsV3() ? <AppLayoutV3 /> : <ClassicAppLayout />;
+}
+
+function ClassicAppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const logout = useAuthStore((state) => state.logout);

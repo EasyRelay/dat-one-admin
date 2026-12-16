@@ -48,3 +48,27 @@ export interface TollBrowsers {
   /** Server time — countdowns are measured against it, not the local clock. */
   now: string;
 }
+
+/** GET /ext-admin/toll-browsers/usage (backend TollStatsService), Asia/Tashkent days. */
+export type TollStatsField = 'answered' | 'cached' | 'fetched' | 'failed';
+export type TollAudience = 'extension' | 'telegram' | 'miniApp' | 'site';
+
+export interface TollStatsBrowser {
+  /** `name:<name>`, `account:<email>` or `socket:<id>` — the browser's memory key. */
+  key: string;
+  ok: number[];
+  errors: number[];
+  okTotal: number;
+  errorTotal: number;
+}
+
+export interface TollStats {
+  /** Oldest first; the last one is today. */
+  days: string[];
+  timeZone: string;
+  series: Record<TollStatsField, number[]>;
+  totals: Record<TollStatsField, number>;
+  prevTotals: Record<TollStatsField, number>;
+  byAudience: Record<TollAudience, number[]>;
+  browsers: TollStatsBrowser[];
+}

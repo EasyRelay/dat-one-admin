@@ -1,4 +1,4 @@
-import { ClockCircleOutlined, LinkOutlined, SearchOutlined, TeamOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined, LinkOutlined, WarningOutlined, SearchOutlined, TeamOutlined } from '@ant-design/icons';
 import { App, Avatar, Button, Input, Segmented, Space, Table, Tag, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -9,6 +9,7 @@ import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import type { TollBotGroup, TollBotGroupAccess, TollBotGroups } from '../../types/toll-bot';
 import { formatDayTime } from '../../utils/formatters';
 import { TollBotGroupDeleteModal } from './TollBotGroupDeleteModal';
+import { serviceDeleteProblem } from './serviceDelete';
 
 const POLL_MS = 30_000;
 
@@ -240,22 +241,35 @@ export function TollBotGroupsTab() {
       render: (_, group) => {
         const times = group.deleteTimes;
         if (!times) return <span className="cell-sub">—</span>;
+        const problem = serviceDeleteProblem(group);
         const custom = [
           times.replyDeleteMinutes !== null ? `Replies: ${times.replyDeleteMinutes} min` : null,
           times.limitDeleteSeconds !== null ? `Daily limit: ${times.limitDeleteSeconds} s` : null,
           times.inlinePickDeleteMinutes !== null ? `Inline pick: ${times.inlinePickDeleteMinutes} min` : null,
           times.activateDeleteMinutes !== null ? `Activation: ${times.activateDeleteMinutes} min` : null,
+          group.deleteServiceMessages
+            ? `Join/left messages: deleted (${group.serviceMessagesDeleted ?? 0} so far)`
+            : null,
         ].filter((line): line is string => line !== null);
         return (
           <Tooltip
             title={
-              custom.length
-                ? custom.map((line) => <div key={line}>{line}</div>)
-                : 'Follows Settings → Auto-delete'
+              <>
+                {custom.length ? custom.map((line) => <div key={line}>{line}</div>) : 'Follows Settings → Auto-delete'}
+                {problem ? <div style={{ marginTop: 6 }}>⚠ {problem}</div> : null}
+              </>
             }
           >
-            <Button size="small" icon={<ClockCircleOutlined />} onClick={() => setDeleteGroup(group)}>
-              {custom.length ? 'Custom' : 'Default'}
+            {/* Custom stands out (filled blue); a join/left problem turns it red. */}
+            <Button
+              size="small"
+              color={problem ? 'danger' : custom.length ? 'primary' : 'default'}
+              variant={problem || custom.length ? 'filled' : 'outlined'}
+              icon={problem ? <WarningOutlined /> : <ClockCircleOutlined />}
+              style={custom.length || problem ? { fontWeight: 600 } : undefined}
+              onClick={() => setDeleteGroup(group)}
+            >
+              {custom.length ? `Custom · ${custom.length}` : 'Default'}
             </Button>
           </Tooltip>
         );

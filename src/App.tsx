@@ -8,6 +8,7 @@ import { usePlansStore } from './store/plans.store';
 import { useThemeStore } from './store/theme.store';
 import { adminTheme } from './theme/adminTheme';
 import { adminThemeV2 } from './theme/adminThemeV2';
+import { adminThemeV3 } from './theme/adminThemeV3';
 import {
   readUiStyle,
   saveUiStyle,
@@ -25,26 +26,21 @@ function StoreBootstrap() {
     void hydratePlans();
   }, [token, hydratePlans]);
 
-  useSecretWord('change1', () => {
-    if (readUiStyle() === 'v2') return;
-    saveUiStyle('v2');
-    void message.info({ content: 'UI style: v2', duration: 1.4, key: 'admin-ui-style' });
-  });
-
-  useSecretWord('change0', () => {
-    if (readUiStyle() === 'classic') return;
-    saveUiStyle('classic');
-    void message.info({
-      content: 'UI style: classic',
-      duration: 1.4,
-      key: 'admin-ui-style',
-    });
-  });
+  // change1 = the redesign (v3), change2 = back to the default v2, change0 = old.
+  const switchTo = (style: UiStyle, label: string) => {
+    if (readUiStyle() === style) return;
+    saveUiStyle(style);
+    void message.info({ content: `UI style: ${label}`, duration: 1.4, key: 'admin-ui-style' });
+  };
+  useSecretWord('change1', () => switchTo('v3', 'new (v3)'));
+  useSecretWord('change2', () => switchTo('v2', 'v2'));
+  useSecretWord('change0', () => switchTo('classic', 'classic'));
 
   return null;
 }
 
 function resolveTheme(mode: 'light' | 'dark', uiStyle: UiStyle) {
+  if (uiStyle === 'v3') return adminThemeV3(mode);
   return uiStyle === 'v2' ? adminThemeV2(mode) : adminTheme(mode);
 }
 

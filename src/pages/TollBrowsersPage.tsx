@@ -19,6 +19,8 @@ import { TollCards } from './tollguru/TollCards';
 import { TollMonitor } from './tollguru/TollMonitor';
 import { TollOverview } from './tollguru/TollOverview';
 import { sortByUrgency } from './tollguru/tollFormat';
+import { TollUsageV3 } from './tollguru/TollUsageV3';
+import { useIsV3 } from '../hooks/useUiStyle';
 
 const POLL_MS = 15_000;
 // The countdowns move between polls; a minute is their smallest unit.
@@ -64,6 +66,7 @@ function readOnlineWindow(): TollSiteOnlineWindow {
  * first + full table) and Cards (one per browser).
  */
 export function TollBrowsersPage() {
+  const v3 = useIsV3();
   const { message } = App.useApp();
   const navigate = useNavigate();
   const [data, setData] = useState<TollBrowsers | null>(null);
@@ -171,6 +174,8 @@ export function TollBrowsersPage() {
           />
         </Space>
       </div>
+
+      {v3 ? <TollUsageV3 /> : null}
 
       {!data ? (
         <div className="panel-card tg-empty">{loading ? <Spin /> : 'Could not load the browsers'}</div>

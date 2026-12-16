@@ -29,6 +29,8 @@ import type { ExtDashboard } from '../types/dashboard';
 import { useVisiblePoll } from '../hooks/useVisiblePoll';
 import { formatMoney } from '../utils/formatters';
 import { OnlineUsersModal } from './dashboard/OnlineUsersModal';
+import { DashboardV3 } from './dashboard/DashboardV3';
+import { useIsV3 } from '../hooks/useUiStyle';
 import { useSecretWord } from '../hooks/useSecretWord';
 import { EASYVPN_PATH, EASYVPN_SECRET_WORD } from './EasyVpnPage';
 
@@ -48,7 +50,12 @@ function monthLabel(year: number, month: number): string {
   return `${year}-${String(month).padStart(2, '0')}`;
 }
 
+/** v3 (change1) shows the redesigned dashboard; v2 and classic keep this one. */
 export function DashboardPage() {
+  return useIsV3() ? <DashboardV3 /> : <ClassicDashboard />;
+}
+
+function ClassicDashboard() {
   const { message } = App.useApp();
   const navigate = useNavigate();
   // Typing the word here also opens the EasyVPN page (it is in the menu too).

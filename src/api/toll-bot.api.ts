@@ -89,10 +89,14 @@ export async function setTollBotGroupAccess(
   return data;
 }
 
-/** A group's own auto-delete times (null = back to the Settings value). */
+/**
+ * A group's own auto-delete times (null = back to the Settings value) and,
+ * when given, its "Delete join/left messages" switch (turning it on checks the
+ * bot's rights at once; a problem comes back as serviceDeleteError).
+ */
 export async function setTollBotGroupDeleteTimes(
   chatId: number,
-  times: TollBotGroupDeleteTimes,
+  times: TollBotGroupDeleteTimes & { deleteServiceMessages?: boolean },
 ): Promise<TollBotGroup> {
   const { data } = await api.patch<TollBotGroup>(`${GROUPS}/${chatId}`, times);
   return data;

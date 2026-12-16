@@ -3,6 +3,7 @@ import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
 import { AccessTab } from './easyvpn/AccessTab';
 import { DomainsTab } from './easyvpn/DomainsTab';
+import { RenewalsTab } from './easyvpn/RenewalsTab';
 import { PoolTab } from './easyvpn/PoolTab';
 import { UsageTab } from './easyvpn/UsageTab';
 
@@ -19,6 +20,7 @@ const SECTIONS = [
   { key: 'ips', label: 'IPs', element: <PoolTab /> },
   { key: 'traffic', label: 'Traffic', element: <UsageTab /> },
   { key: 'domains', label: 'Domains', element: <DomainsTab /> },
+  { key: 'renewals', label: 'Renewals', element: <RenewalsTab /> },
 ] as const;
 
 type SectionKey = (typeof SECTIONS)[number]['key'];

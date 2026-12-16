@@ -15,31 +15,17 @@ import { useEffect, useState } from 'react';
 import { extractApiError } from '../../api/client';
 import { getTollBotSettings, updateTollBotSettings } from '../../api/toll-bot.api';
 import { formModalProps } from '../../theme/modal';
-import type {
-  TollBotDirectionsMap,
-  TollBotDirectionsMode,
-  TollBotDirectionsPageStyle,
-  TollBotSettings,
-} from '../../types/toll-bot';
+import type { TollBotSettings } from '../../types/toll-bot';
+import { useIsV3 } from '../../hooks/useUiStyle';
+import {
+  minutesText,
+  toTollBotFormValues,
+  toTollBotSettingsPayload,
+  type TollBotSettingsFormValues,
+} from './tollBotSettingsForm';
+import { TollBotSettingsModalV3 } from './TollBotSettingsModalV3';
 
-interface FormValues {
-  dailyLaneLimit: number | null;
-  dailyFetchCap: number | null;
-  dailyFetchCapEnabled: boolean;
-  promoOn: boolean;
-  promoText: string;
-  promoUrl: string;
-  newGroupsEnabled: boolean;
-  privateChatEnabled: boolean;
-  fullRoutesDailyLimitEnabled: boolean;
-  directionsMode: TollBotDirectionsMode;
-  directionsPageStyle: TollBotDirectionsPageStyle;
-  directionsMap: TollBotDirectionsMap;
-  replyDeleteMinutes: number | null;
-  limitDeleteSeconds: number | null;
-  inlinePickDeleteMinutes: number | null;
-  activateDeleteMinutes: number | null;
-}
+type FormValues = TollBotSettingsFormValues;
 
 interface Props {
   open: boolean;
@@ -47,32 +33,16 @@ interface Props {
   onSaved: (settings: TollBotSettings) => void;
 }
 
-/** A number to store: null when empty or just the default, so a later default change applies. */
-function numberOrDefault(value: number | null | undefined, fallback: number): number | null {
-  return value == null || value === fallback ? null : value;
-}
-
-/** "5 min", "never", "1 h", "1 h 30 min" — what an auto-delete value means. */
-function minutesText(minutes: number): string {
-  if (minutes === 0) return 'never';
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  if (!hours) return `${rest} min`;
-  return rest ? `${hours} h ${rest} min` : `${hours} h`;
-}
-
-/** The value to store: null when it is just the default, so a later default change applies. */
-function orDefault(value: string, fallback: string): string | null {
-  const trimmed = value.trim();
-  return trimmed === fallback ? null : trimmed;
-}
-
 /**
  * The toll bot's settings: limits (an empty field = the server's env value),
  * the promo button under every card, and whether new groups may use the bot
  * before an admin switches them on.
  */
-export function TollBotLimitsModal({ open, onClose, onSaved }: Props) {
+export function TollBotLimitsModal(props: Props) {
+  return useIsV3() ? <TollBotSettingsModalV3 {...props} /> : <ClassicTollBotLimitsModal {...props} />;
+}
+
+function ClassicTollBotLimitsModal({ open, onClose, onSaved }: Props) {
   const { message } = App.useApp();
   const [form] = Form.useForm<FormValues>();
   const [settings, setSettings] = useState<TollBotSettings | null>(null);
@@ -85,24 +55,7 @@ export function TollBotLimitsModal({ open, onClose, onSaved }: Props) {
     getTollBotSettings()
       .then((loaded) => {
         setSettings(loaded);
-        form.setFieldsValue({
-          dailyLaneLimit: loaded.dailyLaneLimitSet,
-          dailyFetchCap: loaded.dailyFetchCapSet,
-          dailyFetchCapEnabled: loaded.dailyFetchCapEnabled,
-          promoOn: loaded.promoText !== '',
-          promoText: loaded.promoText || loaded.promoDefaultText,
-          promoUrl: loaded.promoUrl,
-          newGroupsEnabled: loaded.newGroupsEnabled,
-          privateChatEnabled: loaded.privateChatEnabled,
-          fullRoutesDailyLimitEnabled: loaded.fullRoutesDailyLimitEnabled,
-          directionsMode: loaded.directionsMode,
-          directionsPageStyle: loaded.directionsPageStyle,
-          directionsMap: loaded.directionsMap,
-          replyDeleteMinutes: loaded.replyDeleteMinutes,
-          limitDeleteSeconds: loaded.limitDeleteSeconds,
-          inlinePickDeleteMinutes: loaded.inlinePickDeleteMinutes,
-          activateDeleteMinutes: loaded.activateDeleteMinutes ?? null,
-        });
+        form.setFieldsValue(toTollBotFormValues(loaded));
       })
       .catch((err: unknown) => void message.error(extractApiError(err)));
   }, [open, form, message]);
@@ -111,34 +64,7 @@ export function TollBotLimitsModal({ open, onClose, onSaved }: Props) {
     if (!settings) return;
     setSaving(true);
     try {
-      const saved = await updateTollBotSettings({
-        dailyLaneLimit: values.dailyLaneLimit ?? null,
-        dailyFetchCap: values.dailyFetchCap ?? null,
-        dailyFetchCapEnabled: values.dailyFetchCapEnabled,
-        promoText: values.promoOn ? orDefault(values.promoText, settings.promoDefaultText) : '',
-        promoUrl: values.promoOn ? orDefault(values.promoUrl, settings.promoDefaultUrl) : settings.promoUrlSet,
-        newGroupsEnabled: values.newGroupsEnabled,
-        privateChatEnabled: values.privateChatEnabled,
-        fullRoutesDailyLimitEnabled: values.fullRoutesDailyLimitEnabled,
-        directionsMode: values.directionsMode,
-        directionsPageStyle: values.directionsPageStyle,
-        directionsMap: values.directionsMap,
-        replyDeleteMinutes: numberOrDefault(values.replyDeleteMinutes, settings.replyDeleteMinutesDefault),
-        limitDeleteSeconds: numberOrDefault(values.limitDeleteSeconds, settings.limitDeleteSecondsDefault),
-        inlinePickDeleteMinutes: numberOrDefault(
-          values.inlinePickDeleteMinutes,
-          settings.inlinePickDeleteMinutesDefault,
-        ),
-        // Sent only to a backend that knows it (older ones refuse unknown fields).
-        ...(settings.activateDeleteMinutesDefault !== undefined
-          ? {
-              activateDeleteMinutes: numberOrDefault(
-                values.activateDeleteMinutes,
-                settings.activateDeleteMinutesDefault,
-              ),
-            }
-          : {}),
-      });
+      const saved = await updateTollBotSettings(toTollBotSettingsPayload(values, settings));
       void message.success('Settings saved');
       onSaved(saved);
       onClose();

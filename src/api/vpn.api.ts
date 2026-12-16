@@ -11,8 +11,7 @@ import type {
   VpnRouteMode,
   VpnSummary,
   VpnSyncResult,
-  VpnUsage,
-} from '../types/vpn';
+  VpnUsage, VpnProviderAccount, VpnProviderApiKind, VpnRenewalSettings, VpnRenewalItem, VpnAssignmentRecord } from '../types/vpn';
 
 const BASE = '/ext-admin/vpn';
 
@@ -62,9 +61,33 @@ export async function importVpnProxies(payload: VpnImportPayload): Promise<VpnIm
 }
 
 /** Pull the ISP IPs bought at CatProxies into the pool (read-only at CatProxies). */
-export async function syncVpnProxiesFromCatProxies(): Promise<VpnSyncResult> {
-  const { data } = await api.post<VpnSyncResult>(`${BASE}/proxies/sync/catproxies`, {}, { timeout: 120_000 });
+export async function syncVpnProxiesFromCatProxies(accountId?: string): Promise<VpnSyncResult> {
+  const { data } = await api.post<VpnSyncResult>(`${BASE}/proxies/sync/catproxies`, {}, {
+    timeout: 120_000,
+    params: accountId ? { accountId } : undefined,
+  });
   return data;
+}
+
+/** CatProxies accounts IPs can be pulled from (backend v1.46.0; keys are never returned). */
+export async function listVpnProviderAccounts(): Promise<VpnProviderAccount[]> {
+  const { data } = await api.get<{ items: VpnProviderAccount[] }>(`${BASE}/provider-accounts`);
+  return data.items;
+}
+
+/** Adds an account; the backend checks the key with CatProxies first. */
+export async function addVpnProviderAccount(payload: {
+  label: string;
+  kind: VpnProviderApiKind;
+  apiKey: string;
+}): Promise<VpnProviderAccount[]> {
+  const { data } = await api.post<{ items: VpnProviderAccount[] }>(`${BASE}/provider-accounts`, payload);
+  return data.items;
+}
+
+export async function removeVpnProviderAccount(id: string): Promise<VpnProviderAccount[]> {
+  const { data } = await api.delete<{ items: VpnProviderAccount[] }>(`${BASE}/provider-accounts/${encodeURIComponent(id)}`);
+  return data.items;
 }
 
 export async function updateVpnProxy(id: string, patch: VpnProxyPatch): Promise<VpnProxy> {
@@ -105,4 +128,35 @@ export async function updateVpnHost(id: string, patch: { route?: boolean; review
 
 export async function deleteVpnHost(id: string): Promise<void> {
   await api.delete(`${BASE}/hosts/${id}`);
+}
+
+/** Where renewal alerts go and who approves them (backend v1.47.0). */
+export async function getVpnRenewalSettings(): Promise<VpnRenewalSettings> {
+  const { data } = await api.get<VpnRenewalSettings>(`${BASE}/renewals/settings`);
+  return data;
+}
+
+export async function saveVpnRenewalSettings(payload: {
+  managementChatId: number | null;
+  approvers: string[];
+}): Promise<VpnRenewalSettings> {
+  const { data } = await api.put<VpnRenewalSettings>(`${BASE}/renewals/settings`, payload);
+  return data;
+}
+
+export async function listVpnRenewals(): Promise<VpnRenewalItem[]> {
+  const { data } = await api.get<{ items: VpnRenewalItem[] }>(`${BASE}/renewals`);
+  return data.items;
+}
+
+/** Runs the hourly check now: plans ending within 2 days get an alert. Renews nothing. */
+export async function checkVpnRenewals(): Promise<{ alerted: number }> {
+  const { data } = await api.post<{ alerted: number }>(`${BASE}/renewals/check`, {}, { timeout: 120_000 });
+  return data;
+}
+
+/** Which IP was with which account, and when (backend v1.47.0). */
+export async function getVpnHistory(params: { ip?: string; email?: string }): Promise<VpnAssignmentRecord[]> {
+  const { data } = await api.get<{ items: VpnAssignmentRecord[] }>(`${BASE}/history`, { params });
+  return data.items;
 }

@@ -1,8 +1,10 @@
-import { App, Button, Form, InputNumber, Modal, Skeleton } from 'antd';
+import { Alert, App, Button, Divider, Form, InputNumber, Modal, Skeleton, Switch } from 'antd';
 import { useEffect, useState } from 'react';
 import { extractApiError } from '../../api/client';
 import { getTollBotSettings, setTollBotGroupDeleteTimes } from '../../api/toll-bot.api';
 import type { TollBotGroup, TollBotGroupDeleteTimes, TollBotSettings } from '../../types/toll-bot';
+import { formatDayTime } from '../../utils/formatters';
+import { SERVICE_DELETE_HINT, serviceDeleteProblem } from './serviceDelete';
 
 interface Props {
   group: TollBotGroup | null;
@@ -10,11 +12,15 @@ interface Props {
   onSaved: (group: TollBotGroup) => void;
 }
 
-const EMPTY: TollBotGroupDeleteTimes = {
+/** The form: the four times plus the join/left switch. */
+type DeleteForm = TollBotGroupDeleteTimes & { deleteServiceMessages: boolean };
+
+const EMPTY: DeleteForm = {
   replyDeleteMinutes: null,
   limitDeleteSeconds: null,
   inlinePickDeleteMinutes: null,
   activateDeleteMinutes: null,
+  deleteServiceMessages: false,
 };
 
 /** "5 min", "never", "1 h", "1 h 30 min". */
@@ -41,30 +47,44 @@ function orNull(value: number | null | undefined): number | null {
  */
 export function TollBotGroupDeleteModal({ group, onClose, onSaved }: Props) {
   const { message } = App.useApp();
-  const [form] = Form.useForm<TollBotGroupDeleteTimes>();
+  const [form] = Form.useForm<DeleteForm>();
   const [settings, setSettings] = useState<TollBotSettings | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!group) return;
-    form.setFieldsValue(group.deleteTimes ?? EMPTY);
+    form.setFieldsValue({
+      ...(group.deleteTimes ?? EMPTY),
+      deleteServiceMessages: group.deleteServiceMessages ?? false,
+    });
     getTollBotSettings()
       .then(setSettings)
       .catch((err: unknown) => void message.error(extractApiError(err)));
   }, [group, form, message]);
 
-  async function save(times: TollBotGroupDeleteTimes) {
+  async function save(values: DeleteForm) {
     if (!group) return;
     setSaving(true);
     try {
+      const times: TollBotGroupDeleteTimes = {
+        replyDeleteMinutes: orNull(values.replyDeleteMinutes),
+        limitDeleteSeconds: orNull(values.limitDeleteSeconds),
+        inlinePickDeleteMinutes: orNull(values.inlinePickDeleteMinutes),
+        activateDeleteMinutes: orNull(values.activateDeleteMinutes),
+      };
+      // Sent only when it changed (turning it on re-checks the bot's rights);
+      // an older backend has no switch at all.
+      const serviceDelete = values.deleteServiceMessages === true;
+      const switchChanged =
+        group.deleteServiceMessages !== undefined && serviceDelete !== group.deleteServiceMessages;
       const saved = await setTollBotGroupDeleteTimes(group.chatId, {
-        replyDeleteMinutes: orNull(times.replyDeleteMinutes),
-        limitDeleteSeconds: orNull(times.limitDeleteSeconds),
-        inlinePickDeleteMinutes: orNull(times.inlinePickDeleteMinutes),
-        activateDeleteMinutes: orNull(times.activateDeleteMinutes),
+        ...times,
+        ...(switchChanged ? { deleteServiceMessages: serviceDelete } : {}),
       });
-      const isDefault = Object.values(times).every((value) => value == null);
-      void message.success(isDefault ? 'Group reset to default' : 'Auto-delete saved for this group');
+      const problem = serviceDeleteProblem(saved);
+      const isDefault = Object.values(times).every((value) => value == null) && !serviceDelete;
+      if (problem) void message.warning(`Saved, but join/left messages cannot be deleted: ${problem}`, 8);
+      else void message.success(isDefault ? 'Group reset to default' : 'Auto-delete saved for this group');
       onSaved(saved);
       onClose();
     } catch (err) {
@@ -73,6 +93,9 @@ export function TollBotGroupDeleteModal({ group, onClose, onSaved }: Props) {
       setSaving(false);
     }
   }
+
+  const problem = group ? serviceDeleteProblem(group) : null;
+  const deleted = group?.serviceMessagesDeleted ?? 0;
 
   const global = (value: number | undefined, text: (n: number) => string) =>
     value === undefined ? 'Settings value' : `Settings: ${text(value)}`;
@@ -147,7 +170,7 @@ export function TollBotGroupDeleteModal({ group, onClose, onSaved }: Props) {
             name="activateDeleteMinutes"
             label="Activation messages (how-to, already activated, disconnected)"
             extra={global(settings.activateDeleteMinutes, minutesText)}
-            style={{ marginBottom: 0 }}
+            style={group?.deleteServiceMessages === undefined ? { marginBottom: 0 } : undefined}
           >
             <InputNumber
               min={0}
@@ -158,6 +181,28 @@ export function TollBotGroupDeleteModal({ group, onClose, onSaved }: Props) {
               style={{ width: 180 }}
             />
           </Form.Item>
+          {group?.deleteServiceMessages !== undefined ? (
+            <>
+              <Divider style={{ margin: '4px 0 16px' }} />
+              <Form.Item
+                name="deleteServiceMessages"
+                label='"X joined / left the group" messages'
+                valuePropName="checked"
+                extra={
+                  <>
+                    {SERVICE_DELETE_HINT} Off by default.
+                    {deleted > 0
+                      ? ` Deleted so far: ${deleted}${group.lastServiceDeleteAt ? ` (last ${formatDayTime(group.lastServiceDeleteAt)})` : ''}.`
+                      : null}
+                  </>
+                }
+                style={{ marginBottom: problem ? 12 : 0 }}
+              >
+                <Switch checkedChildren="Delete" unCheckedChildren="Keep" />
+              </Form.Item>
+              {problem ? <Alert type="error" showIcon message="Cannot delete them now" description={problem} /> : null}
+            </>
+          ) : null}
         </Form>
       ) : (
         <Skeleton active paragraph={{ rows: 6 }} />
