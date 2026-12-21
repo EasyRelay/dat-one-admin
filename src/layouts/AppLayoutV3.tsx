@@ -264,9 +264,10 @@ export function AppLayoutV3() {
             <Tooltip title={themeMode === 'dark' ? 'Light mode' : 'Dark mode'}>
               <Button
                 type="text"
+                className="theme-toggle-btn"
                 aria-label="Toggle dark mode"
                 icon={themeMode === 'dark' ? <SunOutlined /> : <MoonOutlined />}
-                onClick={toggleTheme}
+                onClick={(e) => toggleTheme({ x: e.clientX, y: e.clientY })}
               />
             </Tooltip>
           </div>

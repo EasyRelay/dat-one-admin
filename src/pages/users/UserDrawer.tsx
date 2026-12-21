@@ -20,6 +20,8 @@ import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { listDevices } from '../../api/devices.api';
 import { listPayments } from '../../api/payments.api';
+import { listVpnAccess } from '../../api/vpn.api';
+import { getTollBotSettings, listTollBotGroups, listTollBotUsers } from '../../api/toll-bot.api';
 import {
   getRevealSwitch,
   getUser,
@@ -44,6 +46,9 @@ import {
 } from '../../types/features';
 import type { ExtPayment } from '../../types/payment';
 import type { ExtUser } from '../../types/user';
+import type { VpnAccessAccount, VpnAccountOffice } from '../../types/vpn';
+import type { TollBotGroup, TollBotSettings, TollBotUser } from '../../types/toll-bot';
+import { OFFICE_STATUS } from '../easyvpn/vpnFormat';
 import {
   daysUntil,
   formatDate,
@@ -61,6 +66,79 @@ import { DeviceStatusTags } from '../../components/DeviceStatusTags';
 interface DetailsFormValues {
   name: string | null;
   note: string | null;
+}
+
+function sameEmail(a: string | null | undefined, b: string): boolean {
+  return (a ?? '').trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+async function linkedRows<T extends { linkedEmail?: string | null }>(
+  email: string,
+  load: (skip: number, search?: string) => Promise<{ items: T[]; total: number }>,
+): Promise<T[]> {
+  const searched = await load(0, email).catch(() => ({ items: [] as T[], total: 0 }));
+  const hit = searched.items.filter((row) => sameEmail(row.linkedEmail, email));
+  if (hit.length) return hit;
+  const found: T[] = [];
+  let skip = 0;
+  while (skip < 300) {
+    const page = await load(skip);
+    found.push(...page.items.filter((row) => sameEmail(row.linkedEmail, email)));
+    skip += page.items.length;
+    if (!page.items.length || skip >= page.total) break;
+  }
+  return found;
+}
+
+function vpnFact(row: VpnAccessAccount | null): string {
+  if (!row) return 'No office';
+  const offices: VpnAccountOffice[] = row.offices ?? [];
+  if (row.blocked) {
+    const ip = offices.find((o) => o.exitIp)?.exitIp ?? row.assignment?.exitIp;
+    return ip ? `Blocked · ${ip}` : 'Blocked';
+  }
+  if (!row.offices) {
+    return row.assignment?.exitIp ? row.assignment.exitIp : 'No IP';
+  }
+  if (offices.length === 0) return 'No office';
+  const parts = offices.map((o) => {
+    const status = OFFICE_STATUS[o.status]?.label ?? o.status;
+    const ip = o.exitIp ?? (o.ipPending ? 'preparing' : 'no IP');
+    const role = o.role === 'member' ? `member of ${o.ownerEmail}` : 'owner';
+    return `${o.label || 'Office'} · ${ip} · ${status} · ${role}`;
+  });
+  if (offices.length === 1) return parts[0];
+  return `${offices.length} offices · ${parts.join(' | ')}`;
+}
+
+function botFact(
+  groups: TollBotGroup[],
+  users: TollBotUser[],
+  settings: TollBotSettings | null,
+): string {
+  const bits: string[] = [];
+  for (const g of groups) {
+    const state =
+      g.status === 'admin_off'
+        ? 'switched off'
+        : g.status === 'closed'
+          ? 'paused'
+          : g.status === 'not_activated'
+            ? 'not working'
+            : g.enabled
+              ? 'works'
+              : g.status ?? 'linked';
+    bits.push(`Group ${g.title || 'untitled'} · ${state}`);
+  }
+  for (const u of users) {
+    const name = u.username ? `@${u.username}` : [u.firstName, u.lastName].filter(Boolean).join(' ') || 'Telegram';
+    bits.push(`Private chat ${name}${u.blocked ? ' · blocked' : ''}`);
+  }
+  if (bits.length) return bits.join(' · ');
+  if (settings && !settings.newGroupsEnabled && !settings.privateChatEnabled) {
+    return 'Not connected · connect from Easy DAT is off';
+  }
+  return 'Not connected';
 }
 
 /**
@@ -102,6 +180,11 @@ export function UserDrawer({
   const [revealUsage, setRevealUsage] = useState<RevealUsage | null>(null);
   /** "Hidden-load reveal for everyone" — decides which per-account switch is shown. */
   const [revealEveryone, setRevealEveryone] = useState<boolean | null>(null);
+  const [vpnAccess, setVpnAccess] = useState<VpnAccessAccount | null>(null);
+  const [botGroups, setBotGroups] = useState<TollBotGroup[]>([]);
+  const [botUsers, setBotUsers] = useState<TollBotUser[]>([]);
+  const [botSettings, setBotSettings] = useState<TollBotSettings | null>(null);
+  const [linksLoading, setLinksLoading] = useState(true);
   const [relatedLoading, setRelatedLoading] = useState(false);
   const userId = user?.id ?? null;
   // Both are remembered per account, so another account opens fresh.
@@ -157,13 +240,39 @@ export function UserDrawer({
     [message],
   );
 
+  const loadLinks = useCallback(
+    async (userId: string, email: string) => {
+      setLinksLoading(true);
+      try {
+        const [access, groups, users, settings] = await Promise.all([
+          listVpnAccess().catch(() => [] as VpnAccessAccount[]),
+          linkedRows(email, (skip, search) =>
+            listTollBotGroups({ skip, limit: 100, search }),
+          ).catch(() => [] as TollBotGroup[]),
+          linkedRows(email, (skip, search) =>
+            listTollBotUsers({ skip, limit: 100, search }),
+          ).catch(() => [] as TollBotUser[]),
+          getTollBotSettings().catch(() => null),
+        ]);
+        setVpnAccess(access.find((row) => row.userId === userId) ?? null);
+        setBotGroups(groups);
+        setBotUsers(users);
+        setBotSettings(settings);
+      } finally {
+        setLinksLoading(false);
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
     if (!open || !user) return;
     form.setFieldsValue({ name: user.name, note: user.note });
     // Same shape as every list screen: the spinner flips synchronously here.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadRelated(user.id);
-  }, [open, user, form, loadRelated]);
+    void loadLinks(user.id, user.email);
+  }, [open, user, form, loadRelated, loadLinks]);
 
   if (!user) return null;
 
@@ -684,6 +793,10 @@ export function UserDrawer({
           <dd>
             <DatPresenceTag open={user.datOpenDevices} installs={user.installs ?? null} long />
           </dd>
+          <dt>VPN</dt>
+          <dd>{linksLoading ? '…' : vpnFact(vpnAccess)}</dd>
+          <dt>Telegram bot</dt>
+          <dd>{linksLoading ? '…' : botFact(botGroups, botUsers, botSettings)}</dd>
           {user.note && (
             <>
               <dt>Admin note</dt>

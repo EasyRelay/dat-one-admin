@@ -19,6 +19,28 @@ export interface VpnAccessAccount {
   lastVpnAt: string | null;
   todayUp: number;
   todayDown: number;
+  /** Backend 1.56.0+ (absent before): blocked by an admin, products used, every running office. */
+  blocked?: boolean;
+  products?: VpnProduct[];
+  offices?: VpnAccountOffice[];
+}
+
+/** One running office of an account (owner or member), backend 1.56.0. */
+export interface VpnAccountOffice {
+  subscriptionId: string;
+  label: string | null;
+  product: VpnProduct;
+  role: 'owner' | 'member';
+  ownerEmail: string;
+  status: VpnSubscriptionStatus;
+  source: VpnSubscriptionSource;
+  seats: number;
+  membersCount: number;
+  exitIp: string | null;
+  ipPending: boolean;
+  periodEnd: string | null;
+  hasCard: boolean;
+  cancelAtPeriodEnd: boolean;
 }
 
 export interface VpnProxy {
@@ -199,4 +221,154 @@ export interface VpnAssignmentRecord {
   endedAt: string | null;
   endReason: 'released' | 'retired' | null;
   providerOrderId: string | null;
+}
+
+// ---------- subscriptions / offices, prices, IP buying (backend 1.48–1.50) ----------
+
+export type VpnProduct = 'pro' | 'logistvpn';
+export type VpnSubscriptionStatus = 'trialing' | 'active' | 'grace' | 'suspended' | 'ended';
+export type VpnSubscriptionSource = 'trial' | 'paid' | 'comp';
+
+export interface VpnSubscriptionAdmin {
+  id: string;
+  ownerEmail: string;
+  product: VpnProduct;
+  seats: number;
+  label: string | null;
+  status: VpnSubscriptionStatus;
+  source: VpnSubscriptionSource;
+  periodEnd: string | null;
+  exitIp: string | null;
+  /** Backend 1.56.0+: running without an IP yet, a card on file, ends without renewal. */
+  ipPending?: boolean;
+  hasCard?: boolean;
+  cancelAtPeriodEnd?: boolean;
+  members: { email: string; role: 'owner' | 'member'; joinedAt: string }[];
+  activeInvites: number;
+  grantedBy: string | null;
+  createdAt: string;
+}
+
+export interface VpnPrice {
+  product: VpnProduct;
+  seats: number;
+  amount: number;
+  enabled: boolean;
+  stripePriceId: string | null;
+  setBy: string | null;
+  updatedAt: string | null;
+}
+
+export interface VpnBuyAccount {
+  id: string;
+  label: string;
+  balance: number | null;
+}
+
+export interface VpnStorePackage {
+  packageId: string;
+  title: string;
+  pricePerIp: number;
+  days: number | null;
+  minQty: number;
+  maxQty: number | null;
+}
+
+export interface VpnBuySettings {
+  autoEnabled: boolean;
+  minFree: number;
+  buyCount: number;
+  providerAccountId: string | null;
+  packageId: string | null;
+  packageTitle: string | null;
+  updatedBy: string | null;
+}
+
+export interface VpnBuyOptions {
+  accounts: VpnBuyAccount[];
+  accountId: string | null;
+  packages: VpnStorePackage[];
+  free: number;
+  waiting: number;
+  settings: VpnBuySettings;
+}
+
+export type VpnPurchaseStatus =
+  | 'awaiting_approval'
+  | 'rejected'
+  | 'buying'
+  | 'delivering'
+  | 'done'
+  | 'partly'
+  | 'failed';
+
+export interface VpnPurchase {
+  id: string;
+  source: 'admin' | 'telegram' | 'auto';
+  status: VpnPurchaseStatus;
+  providerAccountId: string;
+  packageTitle: string | null;
+  pricePerIp: number | null;
+  quantity: number;
+  orders: { orderId: string | null; state: 'pending' | 'ordered' | 'delivered' | 'failed'; error: string | null }[];
+  requestedBy: string | null;
+  decidedBy: string | null;
+  error: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export interface VpnPromoCode {
+  id: string;
+  code: string;
+  product: VpnProduct;
+  percentOff: number | null;
+  amountOff: number | null;
+  maxRedemptions: number | null;
+  timesRedeemed: number | null;
+  /** Accounts that bought a VPN office with it, offices, USD paid (backend 1.51.0). */
+  buyers: number;
+  offices: number;
+  paid: number;
+  buyerEmails: string[];
+  expiresAt: string | null;
+  note: string | null;
+  active: boolean;
+  createdBy: string | null;
+  createdAt: string;
+}
+
+/** Admin VPN Overview (backend 1.57.0 `GET /ext-admin/vpn/overview`). */
+export type VpnAlertLevel = 'bad' | 'warn' | 'info';
+export type VpnAdminSection = 'access' | 'offices' | 'ips' | 'buy' | 'renewals' | 'prices' | 'traffic';
+export interface VpnOverview {
+  generatedAt: string;
+  offices: {
+    running: number;
+    trialing: number;
+    paying: number;
+    comp: number;
+    unpaid: number;
+    waitingForIp: number;
+    longestWaitHours: number | null;
+    cancelling: number;
+    logistvpn: number;
+    pro: number;
+    seatsUsed: number;
+    seatsTotal: number;
+  };
+  ips: { total: number; assigned: number; available: number; cooldown: number; broken: number; endingSoon: number; monthlyCost: number };
+  money: { monthlyRevenue: number; last7Days: number; last30Days: number; payments7Days: number };
+  people: { accounts: number; usedToday: number };
+  days: { date: string; newOffices: number; endedOffices: number; revenue: number }[];
+  alerts: { level: VpnAlertLevel; code: string; title: string; detail: string; section: VpnAdminSection }[];
+  recent: {
+    at: string;
+    kind: 'office_started' | 'office_ended' | 'payment' | 'ip_given' | 'ip_released' | 'ip_purchase';
+    text: string;
+    email: string | null;
+    product: VpnProduct | null;
+    section: VpnAdminSection;
+  }[];
+  setup: { stripeMain: boolean; stripeLogistvpn: 'shared' | 'test' | 'live'; gateways: number; catproxies: boolean };
 }

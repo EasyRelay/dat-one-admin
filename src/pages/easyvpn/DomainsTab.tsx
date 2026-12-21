@@ -1,10 +1,11 @@
-import { Alert, App, Button, Empty, Popconfirm, Segmented, Space, Switch, Table, Tag, Tooltip, Typography } from 'antd';
+import { App, Button, Empty, Popconfirm, Segmented, Space, Switch, Table, Tag, Tooltip, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useState } from 'react';
 import { extractApiError } from '../../api/client';
 import { deleteVpnHost, listVpnHosts, updateVpnHost } from '../../api/vpn.api';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import { RefreshButton } from './RefreshButton';
+import { VpnNotice } from './VpnNotice';
 import type { VpnHost, VpnHostFilter } from '../../types/vpn';
 import { ago } from './vpnFormat';
 
@@ -90,20 +91,18 @@ export function DomainsTab() {
 
   return (
     <div>
-      <Alert
+      <VpnNotice
         type="info"
-        showIcon
-        style={{ marginBottom: 16 }}
-        message="Collected automatically from the testers' DAT tabs (host names only)."
-        description={
+        title="Hosts collected from testers' DAT tabs (*.dat.com always goes through VPN)"
+        detail={
           <>
-            Everything on <b>*.dat.com</b> always goes through the VPN — it is not listed here. Turn <b>Through VPN</b> on for
-            services the DAT page needs (sign-in, analytics, maps, DAT's own services on other domains). Leave plain CDNs and fonts
-            direct if you like. The list reaches every VPN user within an hour, and at once when they switch the VPN on.
+            Turn <b>Through VPN</b> on for services DAT needs (sign-in, analytics, maps). Leave CDNs and fonts direct if
+            you like. The list reaches every VPN user within an hour, and at once when they switch VPN on.
           </>
         }
+        dismissKey="domains-help"
       />
-      <Space wrap style={{ marginBottom: 12 }}>
+      <div className="vpn-toolbar">
         <Segmented<VpnHostFilter>
           value={filter}
           onChange={setFilter}
@@ -114,7 +113,7 @@ export function DomainsTab() {
           ]}
         />
         <RefreshButton onRefresh={load} />
-      </Space>
+      </div>
       <Table<VpnHost>
         rowKey="id"
         size="small"

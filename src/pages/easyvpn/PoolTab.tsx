@@ -12,7 +12,6 @@ import {
   Row,
   Select,
   Space,
-  Statistic,
   Table,
   Tag,
   Typography,
@@ -49,6 +48,9 @@ import {
   type VpnProviderApiKind,
 } from '../../types/vpn';
 import { RefreshButton } from './RefreshButton';
+import { useVpnText } from './vpnI18n';
+import { VpnNotice } from './VpnNotice';
+import { VpnStatRow } from './VpnStatRow';
 import { ago, daysUntil } from './vpnFormat';
 
 const STATUS_COLOR: Record<VpnProxyStatus, string> = {
@@ -63,6 +65,7 @@ const stateOptions = US_STATES.map((s) => ({ value: s, label: s }));
 
 /** The IPs bought from providers: stock per state, import, and per-IP actions. */
 export function PoolTab() {
+  const t = useVpnText();
   const { message, modal } = App.useApp();
   const [summary, setSummary] = useState<VpnSummary | null>(null);
   const [rows, setRows] = useState<VpnProxy[] | null>(null);
@@ -166,18 +169,41 @@ export function PoolTab() {
       title: '',
       width: 90,
       render: (_, p) => {
+        // Each action says in a second line what it does (owner 2026-12-18: the menu was unclear).
+        const item = (title: string, hint: string) => (
+          <div style={{ lineHeight: 1.3, padding: '2px 0', maxWidth: 300 }}>
+            <div>{title}</div>
+            <div style={{ fontSize: 12, opacity: 0.6, whiteSpace: 'normal' }}>{hint}</div>
+          </div>
+        );
         const items = [
-          { key: 'state', label: 'Set state…', onClick: () => editState(p) },
-          { key: 'history', label: 'History…', onClick: () => setHistoryFor(p) },
+          { key: 'state', label: item('Set state…', t('pool.state')), onClick: () => editState(p) },
+          { key: 'history', label: item('History…', t('pool.history')), onClick: () => setHistoryFor(p) },
           ...(p.status === 'available' || p.status === 'cooldown'
-            ? [{ key: 'assign', label: 'Give to an account…', onClick: () => setAssignFor(p) }]
+            ? [
+                {
+                  key: 'assign',
+                  label: item('Give to an account…', t('pool.give')),
+                  onClick: () => setAssignFor(p),
+                },
+              ]
             : []),
           ...(p.status === 'assigned'
             ? [
-                { key: 'release', label: 'Take back (rests 30 days)', onClick: () => void act('Released', () => releaseVpnProxy(p.id)) },
+                {
+                  key: 'release',
+                  label: item('Take back (rests 30 days)', t('pool.takeBack')),
+                  onClick: () =>
+                    modal.confirm({
+                      title: `Take ${p.exitIp ?? p.host} back?`,
+                      content: t('pool.takeBackConfirm', { who: p.assignedEmail ?? 'The office' }),
+                      okButtonProps: { danger: true },
+                      onOk: () => act('Released', () => releaseVpnProxy(p.id)),
+                    }),
+                },
                 {
                   key: 'undo',
-                  label: 'Undo the pick (free again now)',
+                  label: item('Take back, free at once', t('pool.free')),
                   onClick: () =>
                     modal.confirm({
                       title: `Free ${p.exitIp ?? p.host} again at once?`,
@@ -188,17 +214,17 @@ export function PoolTab() {
               ]
             : []),
           ...(p.status === 'available' || p.status === 'cooldown'
-            ? [{ key: 'broken', label: 'Mark broken', onClick: () => void act('Marked broken', () => updateVpnProxy(p.id, { status: 'broken' })) }]
+            ? [{ key: 'broken', label: item('Mark broken', t('pool.broken')), onClick: () => void act('Marked broken', () => updateVpnProxy(p.id, { status: 'broken' })) }]
             : []),
           ...(p.status === 'broken'
-            ? [{ key: 'ok', label: 'Mark available', onClick: () => void act('Available again', () => updateVpnProxy(p.id, { status: 'available' })) }]
+            ? [{ key: 'ok', label: item('Mark available', t('pool.available')), onClick: () => void act('Available again', () => updateVpnProxy(p.id, { status: 'available' })) }]
             : []),
           ...(p.status !== 'retired'
             ? [
                 {
                   key: 'retire',
                   danger: true,
-                  label: 'Retire for good',
+                  label: item('Retire for good', t('pool.retire')),
                   onClick: () =>
                     modal.confirm({
                       title: 'Retire this IP?',
@@ -212,7 +238,7 @@ export function PoolTab() {
         ];
         return (
           <Dropdown menu={{ items }} trigger={['click']}>
-            <Button size="small">Actions</Button>
+            <Button size="small">Actions ▾</Button>
           </Dropdown>
         );
       },
@@ -222,51 +248,41 @@ export function PoolTab() {
   return (
     <div>
       {summary && !summary.configured ? (
-        <Alert
+        <VpnNotice
           type="warning"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message="The server is not set up for the VPN yet"
-          description="EXT_VPN_SECRET_KEY must be set in the backend env (it encrypts the IP passwords). Without it nothing can be imported."
+          title="VPN not configured on the server — imports are blocked"
+          detail="Set EXT_VPN_SECRET_KEY in the backend env (it encrypts IP passwords)."
+          dismissKey="pool-unconfigured"
         />
       ) : null}
       {summary && summary.configured && summary.gateways.length === 0 ? (
-        <Alert
+        <VpnNotice
           type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message="Direct test mode (no gateway server)"
-          description="Testers' browsers connect straight to the provider with the IP's own login, so a tester could see it. Taking someone off the Access list stops their VPN at the next login renewal, not instantly. Set EXT_VPN_GATEWAYS when a gateway server exists and everyone moves to it automatically."
+          title="Direct test mode — no gateway server"
+          detail="Browsers connect straight to the provider (a tester could see the IP login). Removing Access stops VPN at the next login renewal, not instantly. Set EXT_VPN_GATEWAYS when a gateway exists."
+          dismissKey="pool-direct-test"
         />
       ) : null}
-      <Row gutter={16} style={{ marginBottom: 16 }}>
-        <Col xs={12} md={6}>
-          <Card size="small">
-            <Statistic title="IPs (not retired)" value={summary?.total ?? 0} />
-          </Card>
-        </Col>
-        <Col xs={12} md={6}>
-          <Card size="small">
-            <Statistic title="Free now" value={summary?.byState.reduce((n, s) => n + s.available, 0) ?? 0} />
-          </Card>
-        </Col>
-        <Col xs={12} md={6}>
-          <Card size="small">
-            <Statistic title="Monthly cost" prefix="$" value={summary?.monthlyCost ?? 0} precision={2} />
-          </Card>
-        </Col>
-        <Col xs={12} md={6}>
-          <Card size="small">
-            <Statistic title="Gateways" value={summary?.gateways.length ?? 0} />
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {summary?.gateways.join(', ') || 'none'}
-            </Typography.Text>
-          </Card>
-        </Col>
-      </Row>
+
+      <VpnStatRow
+        items={[
+          { label: 'IPs', value: summary?.total ?? 0 },
+          { label: 'Free', value: summary?.byState.reduce((n, s) => n + s.available, 0) ?? 0 },
+          {
+            label: 'Monthly',
+            value: `$${(summary?.monthlyCost ?? 0).toFixed(2)}`,
+          },
+          {
+            label: 'Gateways',
+            value: summary?.gateways.length ?? 0,
+            hint: summary?.gateways.join(', ') || 'none',
+            danger: summary != null && summary.gateways.length === 0,
+          },
+        ]}
+      />
 
       {summary && summary.byState.length > 0 ? (
-        <Space size={[6, 6]} wrap style={{ marginBottom: 16 }}>
+        <Space size={[4, 4]} wrap style={{ marginBottom: 6 }}>
           {summary.byState.map((s) => (
             <Tag key={s.state ?? '-'} color={s.state ? undefined : 'red'}>
               <b>{s.state ?? 'no state'}</b> free {s.available} · used {s.assigned}
@@ -277,7 +293,7 @@ export function PoolTab() {
         </Space>
       ) : null}
 
-      <Space wrap style={{ marginBottom: 12 }}>
+      <div className="vpn-toolbar">
         <Button type="primary" onClick={() => setSyncOpen(true)}>
           Pull from CatProxies
         </Button>
@@ -315,7 +331,7 @@ export function PoolTab() {
             setPage(1);
           }}
         />
-      </Space>
+      </div>
 
       <Table<VpnProxy>
         rowKey="id"
@@ -420,12 +436,10 @@ function SyncModal({ open, onClose, onDone }: { open: boolean; onClose: () => vo
           setAccountId((cur) => (cur && items.some((a) => a.id === cur) ? cur : items[items.length - 1]?.id));
         }}
       />
-      <Typography.Paragraph type="secondary">
-        Reads the ISP plans on the chosen CatProxies account (Dedicated and Custom ISP; reseller store orders through a
-        Reseller API key) and adds their IPs here. State and city
-        come from ipinfo.io. The price per IP is the plan's renewal price at CatProxies (per 30 days, before VAT); the
-        password and end date are refreshed too. Nothing is bought or renewed: do that on catproxies.com, then pull again.
-      </Typography.Paragraph>
+      <p className="vpn-help">
+        Syncs ISP plans from the chosen CatProxies account into this pool (state/city via ipinfo). Does not buy or
+        renew — do that on catproxies.com, then pull again.
+      </p>
       {result ? (
         <>
           <Alert

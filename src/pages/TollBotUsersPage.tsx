@@ -429,7 +429,7 @@ export function TollBotUsersPage() {
           <Input
             allowClear
             prefix={<SearchOutlined />}
-            placeholder="Name, @username or Telegram id"
+            placeholder="Name, @username, Telegram id or Easy DAT email"
             style={{ width: 280 }}
             value={search}
             onChange={(event) => {

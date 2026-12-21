@@ -1,4 +1,4 @@
-import { Alert, App, Button, Card, Form, Select, Space, Table, Tag, Typography } from 'antd';
+import { App, Button, Card, Form, Select, Space, Table, Tag, Typography } from 'antd';
 import { useCallback, useState } from 'react';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import { extractApiError } from '../../api/client';
@@ -10,6 +10,7 @@ import {
 } from '../../api/vpn.api';
 import type { VpnRenewAction, VpnRenewalItem, VpnRenewalSettings, VpnRenewalStatus } from '../../types/vpn';
 import { RefreshButton } from './RefreshButton';
+import { VpnNotice } from './VpnNotice';
 
 const ACTION_LABEL: Record<VpnRenewAction, string> = {
   now: 'Renew now',
@@ -111,32 +112,36 @@ export function RenewalsTab() {
   return (
     <div>
       {settings && !settings.tollBotConfigured ? (
-        <Alert
+        <VpnNotice
           type="error"
-          showIcon
-          style={{ marginBottom: 12 }}
-          message="TOLL_BOT_TOKEN is not set on the server: alerts go as plain text without buttons."
+          title="TOLL_BOT_TOKEN missing — alerts are plain text without buttons"
+          dismissKey="renewals-no-bot"
         />
       ) : null}
 
-      <Card size="small" title="Where alerts go and who approves" style={{ marginBottom: 16 }} loading={!settings && loading}>
-        <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-          Two days before plans end, one alert goes to the management group. Anyone there may press Renew now, Renew 1
-          day before or Don&apos;t renew. That is only a request: it goes to the approvers&apos; private chats, and one
-          approval is enough. Without a group, the alert goes to the owner&apos;s private chat and the owner decides at
-          once. <b>/vpn</b> in the group (or an approver&apos;s private chat) shows the current state.
-        </Typography.Paragraph>
-        <Form form={form} layout="vertical" style={{ maxWidth: 560 }}>
+      <VpnNotice
+        type="info"
+        title="Alert 2 days before plans end — group choice needs one approver confirm"
+        detail={
+          <>
+            Without a group, the owner decides at once. <b>/vpn</b> shows the current state.
+          </>
+        }
+        dismissKey="renewals-help"
+      />
+
+      <Card size="small" title="Alerts & approvers" style={{ marginBottom: 8 }} loading={!settings && loading}>
+        <Form form={form} layout="vertical" className="vpn-form-row" style={{ marginBottom: 8 }}>
           <Form.Item
             name="managementChatId"
             label="Management group"
-            extra="Groups the toll bot (@easydat_bot) is in. Add the bot to the new group first, then refresh."
+            extra="Add @easydat_bot to the group first, then refresh."
           >
             <Select
               allowClear
               showSearch
               optionFilterProp="label"
-              placeholder="None: the owner's private chat"
+              placeholder="None: owner's private chat"
               options={(settings?.groups ?? []).map((g) => ({
                 value: g.chatId,
                 label: `${g.title || g.chatId}${g.botStatus && g.botStatus !== 'member' && g.botStatus !== 'administrator' ? ` (bot: ${g.botStatus})` : ''}`,
@@ -146,7 +151,7 @@ export function RenewalsTab() {
           <Form.Item
             name="approvers"
             label={`Approvers (up to ${settings?.maxApprovers ?? 3})`}
-            extra="@username or Telegram id. Each approver must press Start in @easydat_bot once, or saving fails."
+            extra="@username or Telegram id — each must /start @easydat_bot once."
             rules={[
               {
                 validator: async (_, v: string[] | undefined) => {
@@ -155,28 +160,32 @@ export function RenewalsTab() {
               },
             ]}
           >
-            <Select mode="tags" tokenSeparators={[',', ' ']} placeholder="@name1 @name2 @name3" open={false} />
+            <Select mode="tags" tokenSeparators={[',', ' ']} placeholder="@name1 @name2" open={false} />
           </Form.Item>
-          <Space>
-            <Button type="primary" loading={saving} onClick={() => void save()}>
-              Save
-            </Button>
-            {settings?.approvers.length ? (
-              <Typography.Text type="secondary">
-                Now: {settings.approvers.map((a) => a.name).join(', ')}
-              </Typography.Text>
-            ) : null}
-          </Space>
+          <Form.Item label=" ">
+            <Space>
+              <Button type="primary" loading={saving} onClick={() => void save()}>
+                Save
+              </Button>
+              {settings?.approvers.length ? (
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  Now: {settings.approvers.map((a) => a.name).join(', ')}
+                </Typography.Text>
+              ) : null}
+            </Space>
+          </Form.Item>
         </Form>
       </Card>
 
-      <Space style={{ marginBottom: 12 }}>
+      <div className="vpn-toolbar">
         <Button loading={checking} onClick={() => void check()}>
           Check now
         </Button>
         <RefreshButton onRefresh={() => Promise.all([load(), loadSettings()])} />
-        <Typography.Text type="secondary">Runs every hour by itself. Checking renews nothing.</Typography.Text>
-      </Space>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          Hourly auto-check · Check now renews nothing
+        </Typography.Text>
+      </div>
 
       <Table<VpnRenewalItem>
         rowKey="id"

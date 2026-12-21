@@ -11,7 +11,8 @@ import type {
   VpnRouteMode,
   VpnSummary,
   VpnSyncResult,
-  VpnUsage, VpnProviderAccount, VpnProviderApiKind, VpnRenewalSettings, VpnRenewalItem, VpnAssignmentRecord } from '../types/vpn';
+  VpnUsage, VpnProviderAccount, VpnProviderApiKind, VpnRenewalSettings, VpnRenewalItem, VpnAssignmentRecord,
+  VpnSubscriptionAdmin, VpnSubscriptionStatus, VpnProduct, VpnPrice, VpnBuyOptions, VpnBuySettings, VpnPurchase, VpnPromoCode, VpnOverview } from '../types/vpn';
 
 const BASE = '/ext-admin/vpn';
 
@@ -159,4 +160,93 @@ export async function checkVpnRenewals(): Promise<{ alerted: number }> {
 export async function getVpnHistory(params: { ip?: string; email?: string }): Promise<VpnAssignmentRecord[]> {
   const { data } = await api.get<{ items: VpnAssignmentRecord[] }>(`${BASE}/history`, { params });
   return data.items;
+}
+
+// ---------- subscriptions / offices ----------
+
+export async function listVpnSubscriptions(
+  params: { status?: VpnSubscriptionStatus; email?: string; product?: VpnProduct } = {},
+): Promise<VpnSubscriptionAdmin[]> {
+  const { data } = await api.get<{ items: VpnSubscriptionAdmin[] }>(`${BASE}/subscriptions`, { params });
+  return data.items;
+}
+
+/** A free (comp) office; `days` omitted = no end. */
+export async function createVpnComp(payload: { email: string; product: VpnProduct; seats: number; label?: string; days?: number }): Promise<VpnSubscriptionAdmin> {
+  const { data } = await api.post<VpnSubscriptionAdmin>(`${BASE}/subscriptions`, payload);
+  return data;
+}
+
+export async function endVpnSubscription(id: string, rest = true): Promise<VpnSubscriptionAdmin> {
+  const { data } = await api.delete<VpnSubscriptionAdmin>(`${BASE}/subscriptions/${id}`, { params: { rest } });
+  return data;
+}
+
+// ---------- prices ----------
+
+export async function listVpnPrices(): Promise<{ items: VpnPrice[]; billing: boolean }> {
+  const { data } = await api.get<{ items: VpnPrice[]; billing: boolean }>(`${BASE}/prices`);
+  return data;
+}
+
+export async function setVpnPrice(payload: { product: VpnProduct; seats: number; amount: number }): Promise<{ items: VpnPrice[]; billing: boolean }> {
+  const { data } = await api.put<{ items: VpnPrice[]; billing: boolean }>(`${BASE}/prices`, payload);
+  return data;
+}
+
+// ---------- IP buying ----------
+
+export async function getVpnBuyOptions(accountId?: string): Promise<VpnBuyOptions> {
+  const { data } = await api.get<VpnBuyOptions>(`${BASE}/buy/options`, { params: accountId ? { accountId } : {} });
+  return data;
+}
+
+/** SPENDS the CatProxies balance. */
+export async function buyVpnIps(payload: { providerAccountId: string; packageId: string; quantity: number }): Promise<VpnPurchase> {
+  const { data } = await api.post<VpnPurchase>(`${BASE}/buy`, payload);
+  return data;
+}
+
+export async function listVpnPurchases(): Promise<VpnPurchase[]> {
+  const { data } = await api.get<{ items: VpnPurchase[] }>(`${BASE}/buy`);
+  return data.items;
+}
+
+export async function saveVpnBuySettings(payload: Omit<VpnBuySettings, 'packageTitle' | 'updatedBy'>): Promise<VpnBuySettings> {
+  const { data } = await api.put<VpnBuySettings>(`${BASE}/buy/settings`, payload);
+  return data;
+}
+
+// ---------- VPN promo codes (backend 1.51.0) ----------
+
+export async function listVpnPromoCodes(product?: VpnProduct): Promise<{ items: VpnPromoCode[]; billing: boolean }> {
+  const { data } = await api.get<{ items: VpnPromoCode[]; billing: boolean }>(`${BASE}/promo-codes`, {
+    params: product ? { product } : {},
+  });
+  return data;
+}
+
+/** One-time discount on the first payment, for one product only. */
+export async function createVpnPromoCode(payload: {
+  code: string;
+  product: VpnProduct;
+  percentOff?: number;
+  amountOff?: number;
+  maxRedemptions?: number;
+  expiresAt?: string;
+  note?: string;
+}): Promise<VpnPromoCode> {
+  const { data } = await api.post<VpnPromoCode>(`${BASE}/promo-codes`, payload);
+  return data;
+}
+
+export async function deactivateVpnPromoCode(id: string): Promise<VpnPromoCode> {
+  const { data } = await api.delete<VpnPromoCode>(`${BASE}/promo-codes/${id}`);
+  return data;
+}
+
+/** The VPN at a glance (backend 1.57.0). */
+export async function getVpnOverview(): Promise<VpnOverview> {
+  const { data } = await api.get<VpnOverview>(`${BASE}/overview`);
+  return data;
 }

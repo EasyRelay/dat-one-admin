@@ -24,6 +24,8 @@ export interface ListUsersParams {
   source?: 'direct' | 'easyrelay';
   /** true = tied to an EasyRelay account (opened there or linked by code). */
   easyrelayLinked?: boolean;
+  /** Accounts that used Easy DAT Pro / LogistVPN (backend 1.50.0). */
+  product?: 'pro' | 'logistvpn';
   /** Sorting is server-side: the list is paged, so the page alone cannot be it. */
   sortBy?: UserSortField;
   sortOrder?: 'asc' | 'desc';

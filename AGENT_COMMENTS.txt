@@ -1,3 +1,19 @@
 [File]: src/theme/ui-style-v3.css
 [Line]: .v3-menu scrollbar rules
 [Comment]: change1 (v3) sidebar menu scrollbar — thin 4px thumb, slate on transparent track, Firefox scrollbar-width/color + WebKit pseudo-elements so the default chunky light scrollbar no longer sits on the navy sider.
+
+[File]: src/pages/LoginPage.tsx
+[Line]: TOTP Input.OTP
+[Comment]: Authenticator code is six square cells, centered, auto-submits at 6 digits. Backup codes stay on a separate plain input behind "Use a backup code".
+
+[File]: src/index.css
+[Line]: .login-otp-item
+[Comment]: Centers the 6 OTP boxes and sizes each cell 44x48 so the digits sit in the middle of the login card.
+
+[File]: src/pages/users/UserDrawer.tsx
+[Line]: Overview Account facts
+[Comment]: User drawer Overview shows this account's VPN offices (IP, preparing, free month, payment due, stopped, blocked, member) and Telegram bot links (group and private chat), matching the Pro popup states.
+
+[File]: src/index.css
+[Line]: .ud-facts
+[Comment]: Fact labels are 118px so "Telegram bot" stays on one line.

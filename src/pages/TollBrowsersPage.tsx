@@ -149,19 +149,21 @@ export function TollBrowsersPage() {
         }
       />
 
-      <div className="panel-card" style={{ marginBottom: 16 }}>
+      <div className="panel-card" style={{ marginBottom: 12, padding: v3 ? '10px 14px' : undefined }}>
         <Space wrap align="center" style={{ width: '100%', justifyContent: 'space-between' }}>
           <div>
             <Typography.Text type="secondary">Easy DAT /tolls online</Typography.Text>
-            <div style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.2 }}>
+            <div style={{ fontSize: v3 ? 20 : 28, fontWeight: 700, lineHeight: 1.2 }}>
               {siteOnline ? siteOnline.online : '—'}
-              <Typography.Text type="secondary" style={{ marginLeft: 8, fontSize: 14, fontWeight: 500 }}>
+              <Typography.Text type="secondary" style={{ marginLeft: 8, fontSize: 13, fontWeight: 500 }}>
                 users with a calc in the last {onlineWindow} min
               </Typography.Text>
             </div>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              Same account submitting again only refreshes last seen — not counted twice.
-            </Typography.Text>
+            {!v3 ? (
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                Same account submitting again only refreshes last seen — not counted twice.
+              </Typography.Text>
+            ) : null}
           </div>
           <Segmented<TollSiteOnlineWindow>
             value={onlineWindow}
@@ -175,8 +177,6 @@ export function TollBrowsersPage() {
         </Space>
       </div>
 
-      {v3 ? <TollUsageV3 /> : null}
-
       {!data ? (
         <div className="panel-card tg-empty">{loading ? <Spin /> : 'Could not load the browsers'}</div>
       ) : view === 'cards' ? (
@@ -186,6 +186,12 @@ export function TollBrowsersPage() {
       ) : (
         <TollOverview data={data} items={items} serverNow={serverNow} />
       )}
+
+      {v3 ? (
+        <div style={{ marginTop: 16 }}>
+          <TollUsageV3 />
+        </div>
+      ) : null}
     </div>
   );
 }

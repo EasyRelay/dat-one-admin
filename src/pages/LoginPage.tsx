@@ -32,6 +32,7 @@ export function LoginPage() {
   const { message } = App.useApp();
   const [loading, setLoading] = useState(false);
   const [stage, setStage] = useState<LoginStage>({ name: 'password' });
+  const [backupMode, setBackupMode] = useState(false);
   const [form] = Form.useForm<LoginFormValues>();
   const [codeForm] = Form.useForm<CodeFormValues>();
 
@@ -47,6 +48,7 @@ export function LoginPage() {
       result.qrDataUrl &&
       result.manualKey
     ) {
+      setBackupMode(false);
       setStage({
         name: 'setup',
         email,
@@ -57,6 +59,7 @@ export function LoginPage() {
       return;
     }
     if (result.totpRequired && result.challengeToken) {
+      setBackupMode(false);
       setStage({
         name: 'code',
         email,
@@ -81,6 +84,7 @@ export function LoginPage() {
 
   async function handleCode(values: CodeFormValues) {
     if (stage.name !== 'setup' && stage.name !== 'code') return;
+    if (loading) return;
     setLoading(true);
     try {
       const result = await confirmAdminTotp({
@@ -185,22 +189,52 @@ export function LoginPage() {
               {stage.name === 'code' && (
                 <div className="login-email-chip">{stage.email}</div>
               )}
-              <Form.Item
-                name="code"
-                label={stage.name === 'setup' ? '6-digit code' : 'Code'}
-                rules={[
-                  { required: true, message: 'Code required' },
-                  { min: 6, message: 'Enter the 6-digit code or a backup code' },
-                ]}
-              >
-                <Input
-                  size="large"
-                  autoComplete="one-time-code"
-                  inputMode={stage.name === 'setup' ? 'numeric' : 'text'}
-                  maxLength={stage.name === 'setup' ? 6 : 19}
-                  placeholder="123456"
-                />
-              </Form.Item>
+              {backupMode && stage.name === 'code' ? (
+                <Form.Item
+                  name="code"
+                  label="Backup code"
+                  rules={[
+                    { required: true, message: 'Code required' },
+                    { min: 6, message: 'Enter a backup code' },
+                  ]}
+                >
+                  <Input size="large" autoComplete="one-time-code" maxLength={19} autoFocus />
+                </Form.Item>
+              ) : (
+                <Form.Item
+                  name="code"
+                  label="6-digit code"
+                  className="login-otp-item"
+                  rules={[
+                    { required: true, message: 'Code required' },
+                    { len: 6, message: 'Enter the 6-digit code' },
+                    { pattern: /^\d{6}$/, message: 'Enter 6 digits' },
+                  ]}
+                >
+                  <Input.OTP
+                    length={6}
+                    size="large"
+                    autoFocus
+                    formatter={(value) => value.replace(/\D/g, '')}
+                    onChange={(value) => {
+                      if (value.length === 6) void codeForm.submit();
+                    }}
+                  />
+                </Form.Item>
+              )}
+              {stage.name === 'code' && (
+                <Button
+                  type="link"
+                  block
+                  disabled={loading}
+                  onClick={() => {
+                    codeForm.resetFields();
+                    setBackupMode((on) => !on);
+                  }}
+                >
+                  {backupMode ? 'Use the 6-digit authenticator code' : 'Use a backup code'}
+                </Button>
+              )}
               <Button type="primary" htmlType="submit" block size="large" loading={loading}>
                 {stage.name === 'setup' ? 'Enable and sign in' : 'Sign in'}
               </Button>
@@ -210,6 +244,7 @@ export function LoginPage() {
                 disabled={loading}
                 onClick={() => {
                   codeForm.resetFields();
+                  setBackupMode(false);
                   setStage({ name: 'password' });
                 }}
               >

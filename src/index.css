@@ -69,6 +69,64 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Theme toggle: circular wipe (Chrome/Edge/Safari) via View Transitions API. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) {
+  z-index: 1;
+}
+::view-transition-new(root) {
+  z-index: 2;
+}
+
+/* Fallback soft blend when View Transitions is unavailable. */
+html.theme-animating,
+html.theme-animating body,
+html.theme-animating .admin-shell,
+html.theme-animating .admin-shell .ant-layout,
+html.theme-animating .admin-content,
+html.theme-animating .admin-header,
+html.theme-animating .v3-card,
+html.theme-animating .vpn-panel,
+html.theme-animating .vpn-pulse,
+html.theme-animating .ant-card,
+html.theme-animating .ant-table,
+html.theme-animating .ant-btn,
+html.theme-animating .ant-input,
+html.theme-animating .ant-select-selector,
+html.theme-animating .page-header h1,
+html.theme-animating .page-header p {
+  transition:
+    background-color 0.45s cubic-bezier(0.4, 0, 0.2, 1),
+    color 0.45s cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 0.45s cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 0.45s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.theme-toggle-btn .anticon {
+  transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.theme-toggle-btn:active .anticon {
+  transform: rotate(40deg) scale(0.92);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+  html.theme-animating,
+  html.theme-animating * {
+    transition: none !important;
+  }
+  .theme-toggle-btn .anticon {
+    transition: none;
+  }
+}
+
 .admin-shell {
   height: 100vh;
   overflow: hidden;
@@ -567,6 +625,30 @@ body {
   margin: 0 0 16px;
   color: var(--text-secondary);
   font-size: 14px;
+}
+
+.login-otp-item .ant-form-item-label {
+  text-align: center;
+}
+
+.login-otp-item .ant-form-item-control-input-content {
+  display: flex;
+  justify-content: center;
+}
+
+.login-otp-item .ant-otp {
+  justify-content: center;
+  gap: 8px;
+}
+
+.login-otp-item .ant-otp-input {
+  width: 44px;
+  height: 48px;
+  padding: 0;
+  font-size: 20px;
+  font-weight: 600;
+  text-align: center;
+  border-radius: 10px;
 }
 
 .login-backup-codes {
@@ -1101,7 +1183,7 @@ body {
 }
 .ud-facts {
   display: grid;
-  grid-template-columns: 110px minmax(0, 1fr);
+  grid-template-columns: 118px minmax(0, 1fr);
   gap: 8px 12px;
   margin: 0;
   font-size: 13px;
@@ -1138,4 +1220,44 @@ body {
   .ud-tiles { grid-template-columns: minmax(0, 1fr); }
   .ud-plan { flex-direction: column; align-items: flex-start; }
   .ud-plan-actions { flex-direction: row; align-items: center; }
+}
+
+/* VPN Accounts (owner 2026-12-18): an open account row and its offices look apart. */
+.vpn-acc-open > td {
+  background: rgba(37, 99, 235, 0.08) !important;
+  font-weight: 600;
+}
+.vpn-acc-offices > td {
+  background: rgba(37, 99, 235, 0.025) !important;
+  padding: 0 !important;
+}
+.vpn-office-box {
+  margin: 2px 0 10px 14px;
+  padding-left: 10px;
+  border-left: 3px solid rgba(37, 99, 235, 0.45);
+}
+.vpn-office-subtable .ant-table,
+.vpn-office-subtable .ant-table-container {
+  background: transparent !important;
+}
+.vpn-office-subtable .ant-table-thead > tr > th {
+  background: transparent !important;
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(100, 116, 139, 0.95);
+  border-bottom: 1px dashed rgba(100, 116, 139, 0.3) !important;
+}
+.vpn-office-subtable .ant-table-thead > tr > th::before {
+  display: none;
+}
+.vpn-office-subtable .ant-table-tbody > tr > td {
+  background: transparent !important;
+  font-weight: 400;
+}
+.vpn-acc-clickable > td {
+  cursor: pointer;
 }

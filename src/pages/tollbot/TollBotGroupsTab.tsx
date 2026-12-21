@@ -303,7 +303,7 @@ export function TollBotGroupsTab() {
         <Input
           allowClear
           prefix={<SearchOutlined />}
-          placeholder="Title, @username or chat id"
+          placeholder="Title, @username, chat id or Easy DAT email"
           style={{ width: 280 }}
           value={search}
           onChange={(event) => {
