@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { App as AntdApp, ConfigProvider } from 'antd';
 import { RouterProvider } from 'react-router-dom';
+import { ProdBackendBadge } from './components/ProdBackendBadge';
 import { useSecretWord } from './hooks/useSecretWord';
 import { router } from './router';
 import { useAuthStore } from './store/auth.store';
@@ -53,6 +54,7 @@ export function App() {
       <AntdApp>
         <StoreBootstrap />
         <RouterProvider router={router} />
+        <ProdBackendBadge />
       </AntdApp>
     </ConfigProvider>
   );

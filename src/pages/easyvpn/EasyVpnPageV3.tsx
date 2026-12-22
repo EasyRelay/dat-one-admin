@@ -11,6 +11,7 @@ import {
   TeamOutlined,
   ThunderboltOutlined,
   UpOutlined,
+  WifiOutlined,
 } from '@ant-design/icons';
 import { Tooltip as AntTooltip } from 'antd';
 import dayjs from 'dayjs';
@@ -33,6 +34,7 @@ import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import { V3_CHART_COLORS } from '../../theme/adminThemeV3';
 import type { VpnAccessAccount, VpnSummary, VpnUsage } from '../../types/vpn';
 import { AccessTab } from './AccessTab';
+import { ConnectedTab } from './ConnectedTab';
 import { OverviewTab } from './OverviewTab';
 import { SectionHelp, VpnLangSwitch } from './VpnHelp';
 import { useVpnText } from './vpnI18n';
@@ -58,6 +60,7 @@ type SectionKey =
   | 'domains'
   | 'renewals'
   | 'offices'
+  | 'connected'
   | 'prices'
   | 'promo'
   | 'buy'
@@ -68,9 +71,10 @@ const SECTIONS: { key: SectionKey; label: string; icon: ReactNode; hint: string 
   { key: 'overview', label: 'Overview', icon: <DashboardOutlined />, hint: 'State, changes and problems at a glance' },
   { key: 'access', label: 'Accounts', icon: <TeamOutlined />, hint: 'Each account with all its offices and IPs' },
   { key: 'offices', label: 'Offices', icon: <TeamOutlined />, hint: 'Every office: one IP, its people, billing' },
+  { key: 'connected', label: 'Connected now', icon: <WifiOutlined />, hint: 'Whose VPN is on, on which device' },
   { key: 'logistvpn', label: 'LogistVPN', icon: <CloudServerOutlined />, hint: 'The product in numbers' },
   { key: 'ips', label: 'IP pool', icon: <ApartmentOutlined />, hint: 'Proxies, states, accounts' },
-  { key: 'buy', label: 'Buy IPs', icon: <ThunderboltOutlined />, hint: 'CatProxies, automatic' },
+  { key: 'buy', label: 'Buy IPs', icon: <ThunderboltOutlined />, hint: 'New US IPs: by hand, Telegram or automatic' },
   { key: 'renewals', label: 'Renewals', icon: <CalendarOutlined />, hint: 'IPs ending, approvals' },
   { key: 'prices', label: 'Prices', icon: <DollarOutlined />, hint: 'Six monthly prices' },
   { key: 'promo', label: 'Promo', icon: <DollarOutlined />, hint: 'One-time VPN discounts' },
@@ -104,6 +108,8 @@ function SectionBody({ section }: { section: SectionKey }) {
       return <DomainsTab />;
     case 'offices':
       return <OfficesTab />;
+    case 'connected':
+      return <ConnectedTab />;
     case 'prices':
       return <PricesTab />;
     case 'promo':

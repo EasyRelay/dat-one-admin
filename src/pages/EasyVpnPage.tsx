@@ -2,6 +2,7 @@ import { Tabs } from 'antd';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
 import { AccessTab } from './easyvpn/AccessTab';
+import { ConnectedTab } from './easyvpn/ConnectedTab';
 import { OverviewTab } from './easyvpn/OverviewTab';
 import { SectionHelp, VpnLangSwitch } from './easyvpn/VpnHelp';
 import { useVpnText } from './easyvpn/vpnI18n';
@@ -28,6 +29,7 @@ const SECTIONS = [
   { key: 'overview', label: 'Overview', element: <OverviewTab basePath={EASYVPN_PATH} /> },
   { key: 'access', label: 'Accounts', element: <AccessTab /> },
   { key: 'offices', label: 'Offices', element: <OfficesTab /> },
+  { key: 'connected', label: 'Connected now', element: <ConnectedTab /> },
   { key: 'logistvpn', label: 'LogistVPN', element: <ProductsTab /> },
   { key: 'ips', label: 'IPs', element: <PoolTab /> },
   { key: 'buy', label: 'Buy IPs', element: <BuyIpsTab /> },

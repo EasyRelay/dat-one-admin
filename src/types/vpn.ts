@@ -137,6 +137,24 @@ export interface VpnProxyPatch {
   note?: string | null;
 }
 
+/** GET /ext-admin/vpn/active-devices (backend 1.63.0): an account whose VPN is on now. */
+export interface VpnActiveDevice {
+  userId: string;
+  email: string | null;
+  /** First 8 characters of the install id. */
+  installId: string;
+  /** The app that switched it on; null = before backend 1.63.0. */
+  product: VpnProduct | null;
+  ip: string | null;
+  userAgent: string | null;
+  since: string | null;
+  lastSeenAt: string | null;
+  subscriptionId: string | null;
+  officeLabel: string | null;
+  officeProduct: VpnProduct | null;
+  exitIp: string | null;
+}
+
 export interface VpnUsage {
   days: { date: string; up: number; down: number; conns: number }[];
   byUser: { userId: string; email: string | null; up: number; down: number; conns: number }[];

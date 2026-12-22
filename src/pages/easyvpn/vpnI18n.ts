@@ -55,13 +55,16 @@ const EN = {
   'hint.offices': 'Every office: one IP, its people, billing',
   'help.offices':
     'An office is one US IP for one company: the owner pays for it (or support gives it free) and shares it with up to 3, 5 or 10 people. Hover a ? or a status to see what it means.',
+  'hint.connected': 'Whose VPN is on right now, on which device',
+  'help.connected':
+    'Every account whose VPN is on now and the device holding it: the app (Easy DAT Pro and LogistVPN count as two devices, even in one Chrome), its address and browser, since when, and the last minute check. One account runs the VPN on one device. Disconnect frees it at once, so another device can switch on; on the old device the VPN turns off within a minute and the person can switch it on again. A row whose check went silent is an app that was closed: it frees itself 3 minutes after the last check.',
   'hint.logistvpn': 'The product in numbers',
   'help.logistvpn':
     'LogistVPN (or Easy DAT Pro) in numbers: users, running offices, who pays, who is on the free month and who waits for an IP.',
   'hint.ips': 'Proxies, states, accounts',
   'help.ips':
     'Every IP bought from CatProxies: in use, free, resting (30 days after it was taken back) or broken. Actions ▾ on a row says what each action does.',
-  'hint.buy': 'CatProxies, automatic',
+  'hint.buy': 'New US IPs from CatProxies: by hand, Telegram or automatic',
   'help.buy':
     'Buy new IPs from CatProxies: by hand, with a Telegram approval, or automatically when free IPs run low. Buying spends money from the CatProxies balance.',
   'hint.renewals': 'IPs ending, approvals',
@@ -135,6 +138,18 @@ const EN = {
   'acc.cancelNoCard': 'Nothing is charged.',
 
   // ---- buy IPs: which CatProxies product ----
+  'buy.accountHelp':
+    'Pick the CatProxies account to pay from. Its balance is shown big here; the products and the total below follow the account you pick.',
+  'buy.nowHelp':
+    'Each IP is its own CatProxies order. Bought IPs come into the IP pool by themselves within a few minutes, and offices waiting for an IP get them first.',
+  'buy.lowIntro':
+    'When the pool runs low, IPs can also be bought without opening this page, in two ways. Both pay from the account and buy the product chosen below.',
+  'buy.telegram':
+    'When free IPs run out, the management Telegram group gets a message with a "Buy N IPs" button. Pressing it sends a request to the approvers set under Renewals; nothing is bought until one of them presses Approve in a private chat.',
+  'buy.auto':
+    'Nobody presses anything. Every 10 minutes the server counts the free IPs; when there are fewer than the number you set, it buys the amount you set at once, at most once an hour. If the balance is too low, it sends a Telegram warning instead.',
+  'buy.autoOn': 'Automatic buying is ON: when fewer than {n} IPs are free, {m} are bought from {account}.',
+  'buy.autoOff': 'Automatic buying is OFF: IPs are bought only on this page or with the Telegram button.',
   'buy.groupDat': 'For DAT — use these',
   'buy.groupUsa': 'Other USA (made for other sites)',
   'buy.groupOther': 'Not US — not for DAT',
@@ -167,13 +182,16 @@ const UZ: Record<VpnTextKey, string> = {
   'hint.offices': "Har bir ofis: bitta IP, odamlari, to'lovi",
   'help.offices':
     "Ofis — bitta kompaniya uchun bitta AQSh IP'si: egasi pul to'laydi (yoki support bepul beradi) va uni 3, 5 yoki 10 kishigacha bo'lishadi. Ma'nosini bilish uchun ? yoki holat belgisi ustiga sichqonchani olib boring.",
+  'hint.connected': "Hozir kimning VPN'i yoniq va qaysi qurilmada",
+  'help.connected':
+    "Hozir VPN'i yoniq har bir akkaunt va uni ushlab turgan qurilma: ilova (Easy DAT Pro va LogistVPN bitta Chrome'da ham ikki qurilma hisoblanadi), uning manzili va brauzeri, qachondan beri ulangani va oxirgi daqiqalik tekshiruv. Bitta akkaunt VPN'ni bitta qurilmada ishlatadi. Disconnect joyni darhol bo'shatadi va boshqa qurilma VPN'ni yoqa oladi; eski qurilmada VPN bir daqiqa ichida o'chadi, foydalanuvchi uni o'zi qayta yoqishi mumkin. Tekshiruvi to'xtagan qator yopilgan ilova bo'ladi: oxirgi tekshiruvdan 3 daqiqa o'tib o'zi bo'shaydi.",
   'hint.logistvpn': 'Mahsulot raqamlarda',
   'help.logistvpn':
     "LogistVPN (yoki Easy DAT Pro) raqamlarda: foydalanuvchilar, ishlayotgan ofislar, kim to'layapti, kim bepul oyda va kim IP kutyapti.",
   'hint.ips': "Proxy'lar, shtatlar, akkauntlar",
   'help.ips':
     "CatProxies'dan olingan barcha IP'lar: band, bo'sh, dam olayotgan (qaytarib olingandan keyin 30 kun) yoki buzilgan. Qatordagi Actions ▾ menyusida har bir amal nima qilishi yozilgan.",
-  'hint.buy': 'CatProxies, avtomatik',
+  'hint.buy': "CatProxies'dan yangi AQSh IP'lari: qo'lda, Telegram yoki avtomatik",
   'help.buy':
     "CatProxies'dan yangi IP sotib olish: qo'lda, Telegram'dagi tasdiq bilan yoki bo'sh IP kam qolganda avtomatik. Xarid CatProxies balansidan pul sarflaydi.",
   'hint.renewals': "Tugayotgan IP'lar, tasdiqlar",
@@ -246,6 +264,18 @@ const UZ: Record<VpnTextKey, string> = {
     "Stripe obunasi bekor qilinadi: boshqa pul yechilmaydi; to'langan pul o'zi qaytmaydi (kerak bo'lsa, Stripe'dan refund qiling).",
   'acc.cancelNoCard': 'Hech narsa yechilmaydi.',
 
+  'buy.accountHelp':
+    "Qaysi CatProxies akkauntidan to'lashni tanlang. Uning balansi shu yerda katta ko'rinadi; pastdagi mahsulotlar va summa tanlangan akkauntga qarab o'zgaradi.",
+  'buy.nowHelp':
+    "Har bir IP CatProxies'da alohida buyurtma bo'ladi. Sotib olingan IP'lar bir necha daqiqada IP pool'ga o'zi tushadi, IP kutayotgan ofislar ularni birinchi bo'lib oladi.",
+  'buy.lowIntro':
+    "Bo'sh IP kamayganda IP'ni bu sahifani ochmasdan ham ikki yo'l bilan sotib olish mumkin. Ikkalasi ham pastda tanlangan akkauntdan to'laydi va tanlangan mahsulotni oladi.",
+  'buy.telegram':
+    "Bo'sh IP tugaganda boshqaruv Telegram guruhiga \"N ta IP sotib olish\" tugmasi bilan xabar keladi. Tugma bosilsa, Renewals'da belgilangan tasdiqlovchilarga so'rov ketadi; ulardan biri shaxsiy chatda Approve bosmaguncha hech narsa sotib olinmaydi.",
+  'buy.auto':
+    "Hech kim hech narsa bosmaydi. Server har 10 daqiqada bo'sh IP'larni sanaydi; ular siz qo'ygan sondan kam bo'lsa, siz qo'ygan miqdorni darhol sotib oladi, soatiga ko'pi bilan bir marta. Balans yetmasa, sotib olish o'rniga Telegram'ga ogohlantirish yuboradi.",
+  'buy.autoOn': "Avtomatik sotib olish YONIQ: bo'sh IP {n} tadan kam bo'lsa, {account} akkauntidan {m} ta sotib olinadi.",
+  'buy.autoOff': "Avtomatik sotib olish O'CHIQ: IP faqat shu sahifada yoki Telegram tugmasi bilan sotib olinadi.",
   'buy.groupDat': 'DAT uchun — shularni oling',
   'buy.groupUsa': "Boshqa AQSh (boshqa saytlar uchun mo'ljallangan)",
   'buy.groupOther': 'AQSh emas — DAT uchun yaramaydi',

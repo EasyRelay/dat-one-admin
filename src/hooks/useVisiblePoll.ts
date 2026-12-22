@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 /**
  * Runs `load` on mount and every `intervalMs` — but only while the tab is
@@ -22,7 +22,9 @@ export function useVisiblePoll(
   // Kept in a ref so a caller that rebuilds `load` on every render does not
   // restart the timer — the effect depends on the interval alone.
   const loadRef = useRef(load);
-  loadRef.current = load;
+  useLayoutEffect(() => {
+    loadRef.current = load;
+  });
 
   useEffect(() => {
     let timer = 0;
@@ -64,4 +66,13 @@ export function useVisiblePoll(
       stop();
     };
   }, [intervalMs]);
+
+  // A new `load` means its filters or page changed: read at once instead of
+  // waiting for the next tick (before, a filter showed up to a minute late).
+  const lastLoad = useRef(load);
+  useEffect(() => {
+    if (lastLoad.current === load) return;
+    lastLoad.current = load;
+    if (document.visibilityState === 'visible') void load();
+  }, [load]);
 }

@@ -11,7 +11,7 @@ import type {
   VpnRouteMode,
   VpnSummary,
   VpnSyncResult,
-  VpnUsage, VpnProviderAccount, VpnProviderApiKind, VpnRenewalSettings, VpnRenewalItem, VpnAssignmentRecord,
+  VpnUsage, VpnActiveDevice, VpnProviderAccount, VpnProviderApiKind, VpnRenewalSettings, VpnRenewalItem, VpnAssignmentRecord,
   VpnSubscriptionAdmin, VpnSubscriptionStatus, VpnProduct, VpnPrice, VpnBuyOptions, VpnBuySettings, VpnPurchase, VpnPromoCode, VpnOverview } from '../types/vpn';
 
 const BASE = '/ext-admin/vpn';
@@ -110,6 +110,18 @@ export async function releaseVpnProxy(id: string, rest = true): Promise<VpnProxy
 export async function retireVpnProxy(id: string): Promise<VpnProxy> {
   const { data } = await api.post<VpnProxy>(`${BASE}/proxies/${id}/retire`);
   return data;
+}
+
+/** Connected now: every account whose VPN is on, with its device (backend 1.63.0). */
+export async function listVpnActiveDevices(): Promise<VpnActiveDevice[]> {
+  const { data } = await api.get<{ items: VpnActiveDevice[] }>(`${BASE}/active-devices`);
+  return data.items;
+}
+
+/** Disconnect: frees the account's VPN and turns it off on that device; returns the list again. */
+export async function disconnectVpnDevice(userId: string): Promise<VpnActiveDevice[]> {
+  const { data } = await api.delete<{ items: VpnActiveDevice[] }>(`${BASE}/active-devices/${userId}`);
+  return data.items;
 }
 
 export async function getVpnUsage(days: number): Promise<VpnUsage> {
