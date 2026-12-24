@@ -1,6 +1,8 @@
 import { api } from './client';
 import type {
   VpnAccessAccount,
+  VpnAutoRenew,
+  VpnGiveBackOptions,
   VpnHost,
   VpnHostFilter,
   VpnImportPayload,
@@ -23,6 +25,12 @@ export async function listVpnAccess(): Promise<VpnAccessAccount[]> {
 
 export async function grantVpnAccess(email: string): Promise<VpnAccessAccount[]> {
   const { data } = await api.post<{ items: VpnAccessAccount[] }>(`${BASE}/access`, { email });
+  return data.items;
+}
+
+/** Only takes the block off (backend 1.74.0): a guest has no email to grant by. */
+export async function unblockVpnAccess(userId: string): Promise<VpnAccessAccount[]> {
+  const { data } = await api.post<{ items: VpnAccessAccount[] }>(`${BASE}/access/${userId}/unblock`);
   return data.items;
 }
 
@@ -101,10 +109,30 @@ export async function assignVpnProxy(id: string, email: string): Promise<VpnProx
   return data;
 }
 
-/** rest false = free again at once (a state picked by mistake); default rests 30 days. */
+/** How many offices may share one subnet (backend 1.74.0); raising it gives waiting offices their IPs at once. */
+export async function saveVpnSubnetLimit(subnetMaxOffices: number): Promise<void> {
+  await api.put(`${BASE}/pool/settings`, { subnetMaxOffices });
+}
+
+export async function getVpnGiveBack(proxyId: string): Promise<VpnGiveBackOptions> {
+  const { data } = await api.get<VpnGiveBackOptions>(`${BASE}/proxies/${proxyId}/give-back`);
+  return data;
+}
+
+/** `days` counts only for an office that ended: how long it works before it has to pay. */
+export async function giveVpnProxyBack(proxyId: string, subscriptionId: string, days?: number): Promise<void> {
+  await api.post(`${BASE}/proxies/${proxyId}/give-back`, { subscriptionId, days });
+}
+
+/** rest false = free again at once (a state picked by mistake); default rests 7 days (30 before backend 1.74.0). */
 export async function releaseVpnProxy(id: string, rest = true): Promise<VpnProxy> {
   const { data } = await api.post<VpnProxy>(`${BASE}/proxies/${id}/release`, undefined, { params: rest ? undefined : { rest: false } });
   return data;
+}
+
+/** From hold to the pool; offices waiting for an IP get it at once (backend 1.73.0). */
+export async function moveVpnProxyToPool(id: string): Promise<void> {
+  await api.post(`${BASE}/proxies/to-pool`, { ids: [id] });
 }
 
 export async function retireVpnProxy(id: string): Promise<VpnProxy> {
@@ -152,6 +180,8 @@ export async function getVpnRenewalSettings(): Promise<VpnRenewalSettings> {
 export async function saveVpnRenewalSettings(payload: {
   managementChatId: number | null;
   approvers: string[];
+  /** Backend 1.74.0; left out = stays as it is. */
+  autoRenew?: VpnAutoRenew;
 }): Promise<VpnRenewalSettings> {
   const { data } = await api.put<VpnRenewalSettings>(`${BASE}/renewals/settings`, payload);
   return data;
@@ -162,7 +192,7 @@ export async function listVpnRenewals(): Promise<VpnRenewalItem[]> {
   return data.items;
 }
 
-/** Runs the hourly check now: plans ending within 2 days get an alert. Renews nothing. */
+/** Runs the hourly check now: alerts for plans ending soon, and renewals whose time has come. */
 export async function checkVpnRenewals(): Promise<{ alerted: number }> {
   const { data } = await api.post<{ alerted: number }>(`${BASE}/renewals/check`, {}, { timeout: 120_000 });
   return data;
@@ -189,8 +219,11 @@ export async function createVpnComp(payload: { email: string; product: VpnProduc
   return data;
 }
 
-export async function endVpnSubscription(id: string, rest = true): Promise<VpnSubscriptionAdmin> {
-  const { data } = await api.delete<VpnSubscriptionAdmin>(`${BASE}/subscriptions/${id}`, { params: { rest } });
+/** `refund`: the last payment goes back first; if Stripe refuses, the office does not end. */
+export async function endVpnSubscription(id: string, rest = true, refund = false): Promise<VpnSubscriptionAdmin> {
+  const { data } = await api.delete<VpnSubscriptionAdmin>(`${BASE}/subscriptions/${id}`, {
+    params: refund ? { rest, refund } : { rest },
+  });
   return data;
 }
 

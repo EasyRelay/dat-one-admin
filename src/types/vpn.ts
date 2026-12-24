@@ -1,8 +1,9 @@
 // Easy DAT VPN admin (hidden EasyVPN page) — backend /ext-admin/vpn/*, v1.36.0.
 
-export type VpnProxyStatus = 'available' | 'assigned' | 'cooldown' | 'broken' | 'retired';
+/** hold (backend 1.73.0): bought and kept aside until an admin moves it to the pool. */
+export type VpnProxyStatus = 'hold' | 'available' | 'assigned' | 'cooldown' | 'broken' | 'retired';
 
-export const VPN_PROXY_STATUSES: VpnProxyStatus[] = ['available', 'assigned', 'cooldown', 'broken', 'retired'];
+export const VPN_PROXY_STATUSES: VpnProxyStatus[] = ['hold', 'available', 'assigned', 'cooldown', 'broken', 'retired'];
 
 /** all = every site through the VPN except the bypass list; dat = only DAT (+ routed hosts). */
 export type VpnRouteMode = 'all' | 'dat';
@@ -19,21 +20,27 @@ export interface VpnAccessAccount {
   lastVpnAt: string | null;
   todayUp: number;
   todayDown: number;
+  /** Backend 1.74.0+: joined an office by token, never signed in. */
+  guest?: boolean;
   /** Backend 1.56.0+ (absent before): blocked by an admin, products used, every running office. */
   blocked?: boolean;
   products?: VpnProduct[];
   offices?: VpnAccountOffice[];
 }
 
+/** An office admin (backend 1.67.0) invites and removes people; the owner pays. */
+export type VpnMemberRole = 'owner' | 'admin' | 'member';
+
 /** One running office of an account (owner or member), backend 1.56.0. */
 export interface VpnAccountOffice {
   subscriptionId: string;
   label: string | null;
   product: VpnProduct;
-  role: 'owner' | 'member';
+  role: VpnMemberRole;
   ownerEmail: string;
   status: VpnSubscriptionStatus;
   source: VpnSubscriptionSource;
+  /** How many may be online at once (backend 1.67.0); members are not limited. */
   seats: number;
   membersCount: number;
   exitIp: string | null;
@@ -59,6 +66,8 @@ export interface VpnProxy {
   assignedEmail: string | null;
   assignedAt: string | null;
   releasedAt: string | null;
+  /** A resting IP is free again then (backend 1.74.0; absent before). */
+  restsUntil?: string | null;
   monthlyCost: number | null;
   expiresAt: string | null;
   /** Provider's order id, set by "Pull from CatProxies". */
@@ -69,6 +78,8 @@ export interface VpnProxy {
 
 export interface VpnStateSummary {
   state: string | null;
+  /** Absent before backend 1.73.0. */
+  hold?: number;
   available: number;
   assigned: number;
   cooldown: number;
@@ -83,6 +94,25 @@ export interface VpnSummary {
   total: number;
   monthlyCost: number;
   byState: VpnStateSummary[];
+  /** Backend 1.74.0+: IPs a new office can get now, and free ones the subnet limit keeps back. */
+  free?: number;
+  freeBlocked?: number;
+  subnetMaxOffices?: number;
+}
+
+/** GET /ext-admin/vpn/proxies/:id/give-back (backend 1.74.0): who may get this IP back. */
+export interface VpnGiveBackOptions {
+  takenAt: string | null;
+  offices: {
+    subscriptionId: string;
+    label: string | null;
+    ownerEmail: string | null;
+    status: VpnSubscriptionStatus;
+    /** The IP it has now: it would be swapped. */
+    exitIp: string | null;
+    /** This office had the IP last; the others belong to the same owner. */
+    last: boolean;
+  }[];
 }
 
 export interface VpnImportPayload {
@@ -202,12 +232,23 @@ export interface VpnProviderAccount {
 export type VpnRenewAction = 'now' | 'day' | 'skip';
 export type VpnRenewalStatus = 'pending' | 'scheduled' | 'renewing' | 'done' | 'partial' | 'failed' | 'cancelled';
 
+/** Which IPs renew by themselves 1 day before the end (backend 1.74.0). */
+export type VpnAutoRenew = 'off' | 'in-use' | 'all';
+
 export interface VpnRenewalSettings {
+  /** Absent before backend 1.74.0: nothing renews by itself there. */
+  autoRenew?: VpnAutoRenew;
   /** null = alerts go to the owner's private chat. */
-  managementChat: { chatId: number; title: string | null } | null;
-  approvers: { telegramId: number; username: string | null; name: string }[];
+  managementChat: { chatId: number; title: string | null; /** v1.72.0: the bot is in it. */ botIn?: boolean } | null;
+  /** `started` (v1.72.0): pressed Start in the bot; false = gets no requests. */
+  approvers: { telegramId: number; username: string | null; name: string; started?: boolean }[];
   groups: { chatId: number; title: string; botStatus: string | null }[];
+  /** Some bot with buttons has a token on the server. */
   tollBotConfigured: boolean;
+  /** v1.72.0: true = the LogistVPN bot (LOGISTVPN_BOT_TOKEN), false = @easydat_bot. */
+  ownBot?: boolean;
+  /** v1.72.0: handle without the @; null = not known yet. */
+  botUsername?: string | null;
   ownerChatConfigured: boolean;
   maxApprovers: number;
 }
@@ -215,6 +256,9 @@ export interface VpnRenewalSettings {
 export interface VpnRenewalItem {
   id: string;
   status: VpnRenewalStatus;
+  /** Backend 1.74.0+: renews by itself; `failing` = it did not work yet, tried again every hour. */
+  auto?: boolean;
+  failing?: boolean;
   createdAt: string;
   firstExpiresAt: string;
   renewAt: string | null;
@@ -261,7 +305,17 @@ export interface VpnSubscriptionAdmin {
   ipPending?: boolean;
   hasCard?: boolean;
   cancelAtPeriodEnd?: boolean;
-  members: { email: string; role: 'owner' | 'member'; joinedAt: string }[];
+  /** The newest payment that took money (backend 1.74.0; absent before). */
+  lastPayment?: { amount: number; paidAt: string; refundedAt: string | null; refundedAmount: number | null } | null;
+  members: {
+    /** Backend 1.74.0+. */
+    blocked?: boolean;
+    email: string;
+    role: VpnMemberRole;
+    joinedAt: string;
+    /** Online on this office now (backend 1.67.0+). */
+    vpnOn?: boolean;
+  }[];
   activeInvites: number;
   grantedBy: string | null;
   createdAt: string;
@@ -328,6 +382,8 @@ export interface VpnPurchase {
   packageTitle: string | null;
   pricePerIp: number | null;
   quantity: number;
+  /** Where its IPs went; absent before backend 1.73.0. */
+  destination?: 'hold' | 'pool';
   orders: { orderId: string | null; state: 'pending' | 'ordered' | 'delivered' | 'failed'; error: string | null }[];
   requestedBy: string | null;
   decidedBy: string | null;
@@ -372,7 +428,10 @@ export interface VpnOverview {
     cancelling: number;
     logistvpn: number;
     pro: number;
+    /** Members of all running offices. */
     seatsUsed: number;
+    /** Online now / may be online at once (backend 1.67.0+). */
+    onlineNow?: number;
     seatsTotal: number;
   };
   ips: { total: number; assigned: number; available: number; cooldown: number; broken: number; endingSoon: number; monthlyCost: number };

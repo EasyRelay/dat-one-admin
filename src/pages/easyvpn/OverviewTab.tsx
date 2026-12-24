@@ -190,7 +190,7 @@ export function OverviewTab({ basePath }: { basePath: string }) {
           <Kpi
             title="People"
             value={people.accounts}
-            sub={`${people.usedToday} used it today · ${offices.seatsUsed}/${offices.seatsTotal} seats`}
+            sub={`${people.usedToday} used it today · ${offices.onlineNow ?? 0}/${offices.seatsTotal} online now`}
             onOpen={() => open('access')}
           />
         </Col>

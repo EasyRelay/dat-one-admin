@@ -42,7 +42,7 @@ export function PricesTab() {
       const r = await setVpnPrice({ product: p.product, seats: p.seats, amount });
       setItems(r.items);
       setDraft((d) => ({ ...d, [key(p)]: null }));
-      message.success(`${PRODUCT_LABEL[p.product]}, ${p.seats} seats: $${amount}/month`);
+      message.success(`${PRODUCT_LABEL[p.product]}, up to ${p.seats} online: $${amount}/month`);
     } catch (e) {
       message.error(extractApiError(e));
     } finally {
@@ -75,10 +75,10 @@ export function PricesTab() {
             dataSource={items.filter((p) => p.product === product)}
             columns={[
               {
-                title: 'Seats',
+                title: 'Plan',
                 render: (_, p) => (
                   <Space>
-                    {p.seats} people
+                    Up to {p.seats} online
                     {!p.enabled ? <Tag>not offered yet</Tag> : null}
                   </Space>
                 ),

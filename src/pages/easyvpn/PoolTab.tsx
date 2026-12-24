@@ -21,11 +21,15 @@ import { useCallback, useState } from 'react';
 import { extractApiError } from '../../api/client';
 import {
   assignVpnProxy,
+  getVpnGiveBack,
   getVpnSummary,
+  giveVpnProxyBack,
   importVpnProxies,
   listVpnProxies,
+  moveVpnProxyToPool,
   releaseVpnProxy,
   retireVpnProxy,
+  saveVpnSubnetLimit,
   syncVpnProxiesFromCatProxies,
   updateVpnProxy,
   addVpnProviderAccount,
@@ -37,6 +41,7 @@ import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import {
   US_STATES,
   VPN_PROXY_STATUSES,
+  type VpnGiveBackOptions,
   type VpnImportPayload,
   type VpnImportResult,
   type VpnProxy,
@@ -51,9 +56,10 @@ import { RefreshButton } from './RefreshButton';
 import { useVpnText } from './vpnI18n';
 import { VpnNotice } from './VpnNotice';
 import { VpnStatRow } from './VpnStatRow';
-import { ago, daysUntil } from './vpnFormat';
+import { OFFICE_STATUS, ago, daysUntil } from './vpnFormat';
 
 const STATUS_COLOR: Record<VpnProxyStatus, string> = {
+  hold: 'orange',
   available: 'green',
   assigned: 'blue',
   cooldown: 'gold',
@@ -76,6 +82,7 @@ export function PoolTab() {
   const [page, setPage] = useState(1);
   const [importOpen, setImportOpen] = useState(false);
   const [assignFor, setAssignFor] = useState<VpnProxy | null>(null);
+  const [backFor, setBackFor] = useState<VpnProxy | null>(null);
   const [historyFor, setHistoryFor] = useState<VpnProxy | null>(null);
   const [syncOpen, setSyncOpen] = useState(false);
 
@@ -158,7 +165,9 @@ export function PoolTab() {
             </Typography.Text>
           </div>
         ) : p.status === 'cooldown' ? (
-          <Typography.Text type="secondary">released {ago(p.releasedAt)}</Typography.Text>
+          <Typography.Text type="secondary">
+            {p.restsUntil ? `free again ${p.restsUntil.slice(0, 10)}` : `released ${ago(p.releasedAt)}`}
+          </Typography.Text>
         ) : (
           '—'
         ),
@@ -179,20 +188,39 @@ export function PoolTab() {
         const items = [
           { key: 'state', label: item('Set state…', t('pool.state')), onClick: () => editState(p) },
           { key: 'history', label: item('History…', t('pool.history')), onClick: () => setHistoryFor(p) },
-          ...(p.status === 'available' || p.status === 'cooldown'
+          ...(p.status === 'hold'
+            ? [
+                {
+                  key: 'pool',
+                  label: item('Move to the pool', t('pool.toPool')),
+                  onClick: () => void act('In the pool', () => moveVpnProxyToPool(p.id)),
+                },
+              ]
+            : []),
+          ...(p.status === 'hold' || p.status === 'available' || p.status === 'cooldown'
             ? [
                 {
                   key: 'assign',
                   label: item('Give to an account…', t('pool.give')),
                   onClick: () => setAssignFor(p),
                 },
+                // Only a backend that knows the subnet limit (1.74.0) can give an IP back.
+                ...(summary?.subnetMaxOffices === undefined
+                  ? []
+                  : [
+                      {
+                        key: 'back',
+                        label: item('Give back to its office…', t('pool.back')),
+                        onClick: () => setBackFor(p),
+                      },
+                    ]),
               ]
             : []),
           ...(p.status === 'assigned'
             ? [
                 {
                   key: 'release',
-                  label: item('Take back (rests 30 days)', t('pool.takeBack')),
+                  label: item('Take back (rests 7 days)', t('pool.takeBack')),
                   onClick: () =>
                     modal.confirm({
                       title: `Take ${p.exitIp ?? p.host} back?`,
@@ -207,13 +235,13 @@ export function PoolTab() {
                   onClick: () =>
                     modal.confirm({
                       title: `Free ${p.exitIp ?? p.host} again at once?`,
-                      content: `For a state picked by mistake. ${p.assignedEmail ?? 'The account'} loses it and can pick again. Do this only if the IP was not used on DAT by that account, otherwise use "Take back" so it rests 30 days before someone else gets it.`,
+                      content: `For a state picked by mistake. ${p.assignedEmail ?? 'The account'} loses it and can pick again. Do this only if the IP was not used on DAT by that account, otherwise use "Take back" so it rests 7 days before someone else gets it.`,
                       onOk: () => act('Freed', () => releaseVpnProxy(p.id, false)),
                     }),
                 },
               ]
             : []),
-          ...(p.status === 'available' || p.status === 'cooldown'
+          ...(p.status === 'hold' || p.status === 'available' || p.status === 'cooldown'
             ? [{ key: 'broken', label: item('Mark broken', t('pool.broken')), onClick: () => void act('Marked broken', () => updateVpnProxy(p.id, { status: 'broken' })) }]
             : []),
           ...(p.status === 'broken'
@@ -267,7 +295,11 @@ export function PoolTab() {
       <VpnStatRow
         items={[
           { label: 'IPs', value: summary?.total ?? 0 },
-          { label: 'Free', value: summary?.byState.reduce((n, s) => n + s.available, 0) ?? 0 },
+          {
+            label: 'Free',
+            value: summary?.free ?? summary?.byState.reduce((n, s) => n + s.available, 0) ?? 0,
+            ...(summary?.freeBlocked ? { hint: `+${summary.freeBlocked} kept back by the subnet limit` } : {}),
+          },
           {
             label: 'Monthly',
             value: `$${(summary?.monthlyCost ?? 0).toFixed(2)}`,
@@ -286,6 +318,7 @@ export function PoolTab() {
           {summary.byState.map((s) => (
             <Tag key={s.state ?? '-'} color={s.state ? undefined : 'red'}>
               <b>{s.state ?? 'no state'}</b> free {s.available} · used {s.assigned}
+              {s.hold ? ` · on hold ${s.hold}` : ''}
               {s.cooldown ? ` · resting ${s.cooldown}` : ''}
               {s.broken ? ` · broken ${s.broken}` : ''}
             </Tag>
@@ -299,6 +332,9 @@ export function PoolTab() {
         </Button>
         <Button onClick={() => setImportOpen(true)}>Add IPs by hand</Button>
         <RefreshButton onRefresh={load} />
+        {summary?.subnetMaxOffices === undefined ? null : (
+          <SubnetLimit limit={summary.subnetMaxOffices} onSaved={load} />
+        )}
         <Select<VpnProxyStatus>
           allowClear
           placeholder="Status"
@@ -345,6 +381,7 @@ export function PoolTab() {
       <SyncModal open={syncOpen} onClose={() => setSyncOpen(false)} onDone={() => void load()} />
       <ImportModal open={importOpen} onClose={() => setImportOpen(false)} onDone={() => void load()} />
       <HistoryModal proxy={historyFor} onClose={() => setHistoryFor(null)} />
+      <GiveBackModal proxy={backFor} onClose={() => setBackFor(null)} onDone={() => void load()} />
       <AssignModal proxy={assignFor} onClose={() => setAssignFor(null)} onDone={() => void load()} />
     </div>
   );
@@ -770,6 +807,140 @@ function ImportModal({ open, onClose, onDone }: { open: boolean; onClose: () => 
             ) : null
           }
         />
+      ) : null}
+    </Modal>
+  );
+}
+
+/** How many offices may share one subnet (the first three numbers of the IP). */
+function SubnetLimit({ limit, onSaved }: { limit: number; onSaved: () => Promise<void> }) {
+  const { message } = App.useApp();
+  const t = useVpnText();
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState<number | null>(limit);
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    if (value === null) return;
+    setBusy(true);
+    try {
+      await saveVpnSubnetLimit(value);
+      message.success('Saved');
+      setOpen(false);
+      await onSaved();
+    } catch (e) {
+      message.error(extractApiError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <Button
+        onClick={() => {
+          setValue(limit);
+          setOpen(true);
+        }}
+      >
+        Up to {limit} per subnet…
+      </Button>
+      <Modal
+        open={open}
+        title="Offices in one subnet"
+        okText="Save"
+        okButtonProps={{ disabled: value === null || value === limit }}
+        confirmLoading={busy}
+        onOk={() => void save()}
+        onCancel={() => setOpen(false)}
+      >
+        <Typography.Paragraph type="secondary">{t('pool.limit')}</Typography.Paragraph>
+        <Space>
+          At most
+          <InputNumber min={1} max={256} precision={0} value={value} onChange={setValue} aria-label="Offices in one subnet" />
+          in one subnet
+        </Space>
+      </Modal>
+    </>
+  );
+}
+
+/** The customer asks for the IP that was taken back (backend 1.74.0). */
+function GiveBackModal({ proxy, onClose, onDone }: { proxy: VpnProxy | null; onClose: () => void; onDone: () => void }) {
+  const { message } = App.useApp();
+  const t = useVpnText();
+  const [options, setOptions] = useState<VpnGiveBackOptions | null>(null);
+  const [picked, setPicked] = useState<string | undefined>();
+  const [days, setDays] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const office = options?.offices.find((o) => o.subscriptionId === picked) ?? options?.offices[0];
+  const ended = office?.status === 'ended';
+
+  async function load() {
+    if (!proxy) return;
+    setOptions(null);
+    setPicked(undefined);
+    setDays(1);
+    try {
+      setOptions(await getVpnGiveBack(proxy.id));
+    } catch (e) {
+      message.error(extractApiError(e));
+      onClose();
+    }
+  }
+
+  async function submit() {
+    if (!proxy || !office) return;
+    setBusy(true);
+    try {
+      await giveVpnProxyBack(proxy.id, office.subscriptionId, ended ? days : undefined);
+      message.success('The office has it back');
+      onDone();
+      onClose();
+    } catch (e) {
+      message.error(extractApiError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      open={!!proxy}
+      title={`Give ${proxy?.exitIp ?? proxy?.host ?? ''} back`}
+      okText="Give back"
+      okButtonProps={{ disabled: !office }}
+      confirmLoading={busy}
+      afterOpenChange={(isOpen) => {
+        if (isOpen) void load();
+      }}
+      onOk={() => void submit()}
+      onCancel={onClose}
+    >
+      {options && !office ? <Typography.Text type="secondary">{t('pool.backNobody')}</Typography.Text> : null}
+      {office ? (
+        <Space orientation="vertical" style={{ width: '100%' }}>
+          <Select
+            style={{ width: '100%' }}
+            aria-label="Office that gets it back"
+            value={office.subscriptionId}
+            onChange={setPicked}
+            options={options?.offices.map((o) => ({
+              value: o.subscriptionId,
+              label: `${o.label ? `${o.label}, ` : ''}${o.ownerEmail ?? 'account deleted'} (${OFFICE_STATUS[o.status].label}${o.last ? '' : ', same owner'})`,
+            }))}
+          />
+          <Typography.Text type="secondary">
+            {ended ? t('pool.backEnded') : office.exitIp ? t('pool.backSwap', { ip: office.exitIp }) : t('pool.backNow')}
+          </Typography.Text>
+          {ended ? (
+            <Space>
+              Works for
+              <InputNumber min={1} max={30} precision={0} value={days} onChange={(v) => setDays(v ?? 1)} aria-label="Days to pay" />
+              {days === 1 ? 'day' : 'days'} without a payment
+            </Space>
+          ) : null}
+        </Space>
       ) : null}
     </Modal>
   );

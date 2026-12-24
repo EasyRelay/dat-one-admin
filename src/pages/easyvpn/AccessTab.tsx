@@ -2,7 +2,7 @@ import { Alert, App, Button, Empty, Input, Modal, Popconfirm, Segmented, Space, 
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useMemo, useState, type CSSProperties } from 'react';
 import { extractApiError } from '../../api/client';
-import { endVpnSubscription, grantVpnAccess, listVpnAccess, revokeVpnAccess, updateVpnAccess } from '../../api/vpn.api';
+import { endVpnSubscription, grantVpnAccess, listVpnAccess, revokeVpnAccess, unblockVpnAccess, updateVpnAccess } from '../../api/vpn.api';
 import { AccountPicker } from '../../components/AccountPicker';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import type { VpnAccessAccount, VpnAccountOffice, VpnProduct, VpnRouteMode } from '../../types/vpn';
@@ -50,9 +50,9 @@ const officeColumnsWith = (
     title: 'Office',
     render: (_, o) => (
       <span style={{ whiteSpace: 'nowrap' }}>
-        <Typography.Text strong>{o.label || `Office · up to ${o.seats} people`}</Typography.Text>{' '}
+        <Typography.Text strong>{o.label || `Office · up to ${o.seats} online`}</Typography.Text>{' '}
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          {o.role === 'owner' ? '· owner' : `· member (owner ${o.ownerEmail})`}
+          {o.role === 'owner' ? '· owner' : `· ${o.role} (owner ${o.ownerEmail})`}
         </Typography.Text>
       </span>
     ),
@@ -70,7 +70,7 @@ const officeColumnsWith = (
     render: (_, o) =>
       o.exitIp ? o.exitIp : o.ipPending ? <Typography.Text type="warning">being prepared</Typography.Text> : '—',
   },
-  { title: 'People', render: (_, o) => `${o.membersCount}/${o.seats}` },
+  { title: 'People', render: (_, o) => `${o.membersCount} · up to ${o.seats} online` },
   {
     title: 'Status',
     render: (_, o) => (
@@ -203,6 +203,18 @@ export function AccessTab() {
     });
   }
 
+  async function unblockGuest(row: VpnAccessAccount) {
+    setBusy(true);
+    try {
+      setItems(await unblockVpnAccess(row.userId));
+      message.success(`VPN unblocked for ${row.email}`);
+    } catch (e) {
+      message.error(extractApiError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function block(row: VpnAccessAccount) {
     setBusy(true);
     try {
@@ -244,6 +256,7 @@ export function AccessTab() {
           <Tooltip title={r.name ?? undefined}>
             <span>{r.email}</span>
           </Tooltip>
+          {r.guest ? <Tag style={TAG_SM}>guest</Tag> : null}
           {r.blocked ? <Tag color="red" style={TAG_SM}>blocked</Tag> : null}
           {(r.products ?? []).map((p) => (
             <Tag key={p} color={PRODUCT_COLOR[p]} style={TAG_SM}>
@@ -286,15 +299,15 @@ export function AccessTab() {
             </Button>
           </Tooltip>
           {r.blocked ? (
-            <Tooltip title={t('acc.unblock')}>
-              <Button size="small" type="primary" ghost disabled={busy} onClick={() => void give(r.email)}>
+            <Tooltip title={t(r.guest ? 'acc.unblockGuest' : 'acc.unblock')}>
+              <Button size="small" type="primary" ghost disabled={busy} onClick={() => void (r.guest ? unblockGuest(r) : give(r.email))}>
                 Unblock
               </Button>
             </Tooltip>
           ) : (
             <Popconfirm
               title={t('acc.blockTitle')}
-              description={t('acc.blockText')}
+              description={<div style={{ maxWidth: 320 }}>{t(r.guest ? 'acc.blockGuest' : 'acc.blockText')}</div>}
               onConfirm={() => void block(r)}
             >
               <Button danger size="small" disabled={busy}>

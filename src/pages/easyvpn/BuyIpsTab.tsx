@@ -233,7 +233,11 @@ export function BuyIpsTab() {
     setBuying(true);
     try {
       const p = await buyVpnIps({ providerAccountId: accountId, packageId: pkg.packageId, quantity });
-      message.success(`${p.quantity} IP ordered: they come into the pool by themselves`);
+      message.success(
+        p.destination === 'hold'
+          ? `${p.quantity} IP ordered: they come to Hold, move them to the pool on the IP pool tab`
+          : `${p.quantity} IP ordered: they come into the pool by themselves`,
+      );
       await Promise.all([loadPurchases(), loadOptions(accountId)]);
     } catch (e) {
       message.error(extractApiError(e));

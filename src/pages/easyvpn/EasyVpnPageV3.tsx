@@ -147,9 +147,10 @@ export function EasyVpnPageV3() {
 
   const pool = useMemo(() => {
     const rows = data.summary?.byState ?? [];
-    const add = (k: 'available' | 'assigned' | 'cooldown' | 'broken') =>
-      rows.reduce((n, r) => n + r[k], 0);
+    const add = (k: 'hold' | 'available' | 'assigned' | 'cooldown' | 'broken') =>
+      rows.reduce((n, r) => n + (r[k] ?? 0), 0);
     return {
+      hold: add('hold'),
       available: add('available'),
       assigned: add('assigned'),
       cooldown: add('cooldown'),
@@ -192,10 +193,11 @@ export function EasyVpnPageV3() {
     traffic.prevWeek > 0
       ? Math.round(((traffic.week - traffic.prevWeek) / traffic.prevWeek) * 100)
       : null;
-  const poolTotal = pool.available + pool.assigned + pool.cooldown + pool.broken;
+  const poolTotal = pool.hold + pool.available + pool.assigned + pool.cooldown + pool.broken;
   const segments: { key: keyof typeof pool; label: string; color: string }[] = [
     { key: 'assigned', label: 'In use', color: V3_CHART_COLORS[0] },
     { key: 'available', label: 'Free', color: V3_CHART_COLORS[1] },
+    { key: 'hold', label: 'On hold', color: V3_CHART_COLORS[3] },
     { key: 'cooldown', label: 'Resting', color: V3_CHART_COLORS[2] },
     { key: 'broken', label: 'Broken', color: V3_CHART_COLORS[5] },
   ];

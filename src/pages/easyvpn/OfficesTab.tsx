@@ -1,5 +1,5 @@
 import { QuestionCircleOutlined } from '@ant-design/icons';
-import { Alert, App, Button, Form, Input, InputNumber, Modal, Radio, Segmented, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App, Button, Checkbox, Form, Input, InputNumber, Modal, Radio, Segmented, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
 import type { ReactNode } from 'react';
 import { useCallback, useState } from 'react';
 import { extractApiError } from '../../api/client';
@@ -24,7 +24,7 @@ const help = (title: string, text: string): ReactNode => (
 type CompForm = { email: string; product: VpnProduct; seats: number; label?: string; days?: number | null };
 
 /**
- * Offices (VPN subscriptions, backend 1.48.0): one IP, N seats, an owner and
+ * Offices (VPN subscriptions, backend 1.48.0): one IP, N people online at once, an owner and
  * members. Here: every office with its status and members, a free office for
  * a tester, and ending one now.
  */
@@ -40,6 +40,7 @@ export function OfficesTab() {
   /** "End office" window: which office, and what happens to its IP. */
   const [ending, setEnding] = useState<VpnSubscriptionAdmin | null>(null);
   const [restIp, setRestIp] = useState(true);
+  const [refund, setRefund] = useState(false);
   const [endBusy, setEndBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm<CompForm>();
@@ -89,8 +90,9 @@ export function OfficesTab() {
     if (!ending) return;
     setEndBusy(true);
     try {
-      await endVpnSubscription(ending.id, restIp);
-      message.success(restIp ? 'Office ended. Its IP rests 30 days.' : 'Office ended. Its IP is free now.');
+      const { lastPayment } = await endVpnSubscription(ending.id, restIp, refund);
+      const back = refund && lastPayment?.refundedAmount ? ` $${lastPayment.refundedAmount.toFixed(2)} goes back to the card.` : '';
+      message.success((restIp ? 'Office ended. Its IP rests.' : 'Office ended. Its IP is free now.') + back);
       setEnding(null);
       await load();
     } catch (e) {
@@ -142,7 +144,7 @@ export function OfficesTab() {
             title: 'Office',
             render: (_, r) => (
               <Space orientation="vertical" size={0}>
-                <Typography.Text strong>{r.label || r.exitIp || `Office · up to ${r.seats} people`}</Typography.Text>
+                <Typography.Text strong>{r.label || r.exitIp || `Office · up to ${r.seats} online`}</Typography.Text>
                 {r.exitIp ? (
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                     {r.exitIp}
@@ -165,7 +167,7 @@ export function OfficesTab() {
             render: (_, r) => <Tag color={PRODUCT_COLOR[r.product]}>{PRODUCT_LABEL[r.product]}</Tag>,
           },
           {
-            title: help('Seats', t('col.seats')),
+            title: help('People', t('col.seats')),
             render: (_, r) => (
               <Tooltip
                 title={
@@ -173,16 +175,18 @@ export function OfficesTab() {
                     {r.members.map((m) => (
                       <div key={m.email}>
                         {m.email}
-                        {m.role === 'owner' ? ' (owner)' : ''}
+                        {m.role === 'member' ? '' : ` (${m.role})`}
+                        {m.vpnOn ? ' · online' : ''}
+                        {m.blocked ? ' · blocked' : ''}
                       </div>
                     ))}
                     {r.activeInvites ? <div>{r.activeInvites} live token(s)</div> : null}
                   </div>
                 }
               >
-                <span>
-                  {r.members.length}/{r.seats}
-                  {r.activeInvites ? ` +${r.activeInvites}` : ''}
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  {r.members.length}
+                  {r.activeInvites ? ` +${r.activeInvites}` : ''} · {r.members.filter((m) => m.vpnOn).length}/{r.seats} online
                 </span>
               </Tooltip>
             ),
@@ -234,6 +238,7 @@ export function OfficesTab() {
                       danger
                       onClick={() => {
                         setRestIp(true);
+                        setRefund(false);
                         setEnding(r);
                       }}
                     >
@@ -250,7 +255,7 @@ export function OfficesTab() {
         open={!!ending}
         onCancel={() => setEnding(null)}
         onOk={() => void end()}
-        okText="End office now"
+        okText={refund ? 'Refund and end office' : 'End office now'}
         okButtonProps={{ danger: true }}
         confirmLoading={endBusy}
       >
@@ -287,6 +292,12 @@ export function OfficesTab() {
             </Radio.Group>
           </>
         )}
+        {ending?.lastPayment && !ending.lastPayment.refundedAt ? (
+          <Checkbox checked={refund} onChange={(e) => setRefund(e.target.checked)} style={{ marginTop: 14 }}>
+            Refund the last payment, ${ending.lastPayment.amount.toFixed(2)} from {dateTime(ending.lastPayment.paidAt)}
+            <div style={{ fontSize: 12, opacity: 0.7 }}>{t('end.refund')}</div>
+          </Checkbox>
+        ) : null}
       </Modal>
       <Modal
         title="Give a free office"
@@ -310,7 +321,7 @@ export function OfficesTab() {
           <Form.Item name="product" label="Product" extra={t('give.product')} rules={[{ required: true }]}>
             <Select options={[{ value: 'logistvpn', label: 'LogistVPN' }, { value: 'pro', label: 'Easy DAT Pro' }]} />
           </Form.Item>
-          <Form.Item name="seats" label="People" extra={t('give.people')} rules={[{ required: true }]}>
+          <Form.Item name="seats" label="Online at the same time" extra={t('give.people')} rules={[{ required: true }]}>
             <Select options={[3, 5, 10].map((n) => ({ value: n, label: `${n} people` }))} />
           </Form.Item>
           <Form.Item name="label" label="Office name (optional)">
