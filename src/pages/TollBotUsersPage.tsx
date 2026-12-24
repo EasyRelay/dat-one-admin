@@ -32,13 +32,14 @@ import {
 } from '../api/toll-bot.api';
 import { PageHeader } from '../components/PageHeader';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { useIsV3 } from '../hooks/useUiStyle';
 import { useVisiblePoll } from '../hooks/useVisiblePoll';
 import type { TollBotSettings, TollBotUser, TollBotUsers } from '../types/toll-bot';
 import { TollBotGroupsTab } from './tollbot/TollBotGroupsTab';
 import { TollBotLimitsModal } from './tollbot/TollBotLimitsModal';
 import { TollBotResetModal } from './tollbot/TollBotResetModal';
 import { TollBotUserLimitModal } from './tollbot/TollBotUserLimitModal';
-import { formatDayTime } from '../utils/formatters';
+import { formatAgo, formatDayTime } from '../utils/formatters';
 
 const POLL_MS = 30_000;
 
@@ -66,13 +67,14 @@ function initials(user: TollBotUser): string {
  */
 export function TollBotUsersPage() {
   const { message } = App.useApp();
+  const v3 = useIsV3();
   const navigate = useNavigate();
   const [data, setData] = useState<TollBotUsers | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<BlockedFilter>('all');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState(v3 ? 50 : 20);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [settings, setSettings] = useState<TollBotSettings | null>(null);
   const [limitsOpen, setLimitsOpen] = useState(false);
@@ -175,15 +177,17 @@ export function TollBotUsersPage() {
   const columns: ColumnsType<TollBotUser> = [
     {
       title: 'User',
-      width: 280,
+      width: v3 ? 220 : 280,
       render: (_, user) => (
-        <Space>
+        <Space className={v3 ? 'tb-user' : undefined}>
           <Avatar size="small" style={{ flex: 'none' }}>
             {initials(user)}
           </Avatar>
           <div style={{ minWidth: 0 }}>
-            <div>{fullName(user)}</div>
-            <div className="cell-sub">
+            <div className="tb-text" title={v3 ? fullName(user) : undefined}>
+              {fullName(user)}
+            </div>
+            <div className="cell-sub tb-text">
               {user.profileUrl ? (
                 <a href={user.profileUrl} target="_blank" rel="noreferrer">
                   @{user.username}
@@ -201,7 +205,7 @@ export function TollBotUsersPage() {
     },
     {
       title: 'Lanes',
-      width: 130,
+      width: v3 ? 120 : 130,
       render: (_, user) => (
         <Space size={4}>
           <Typography.Text
@@ -253,7 +257,7 @@ export function TollBotUsersPage() {
                 All routes
               </Tooltip>
             ),
-            width: 140,
+            width: v3 ? 125 : 140,
             render: (_: unknown, user: TollBotUser) => (
               <Space size={4}>
                 <Tooltip
@@ -295,7 +299,7 @@ export function TollBotUsersPage() {
     {
       title: 'Total',
       dataIndex: 'lanesTotal',
-      width: 80,
+      width: v3 ? 65 : 80,
     },
     {
       title: 'Last lane',
@@ -323,10 +327,17 @@ export function TollBotUsersPage() {
     },
     {
       title: 'Last seen',
-      width: 150,
+      width: v3 ? 105 : 150,
       render: (_, user) => (
-        <Tooltip title={`First message: ${formatDayTime(user.firstSeenAt)}`}>
-          {formatDayTime(user.lastSeenAt)}
+        <Tooltip
+          title={
+            <>
+              {v3 ? <div>Last seen: {formatDayTime(user.lastSeenAt)}</div> : null}
+              <div>First message: {formatDayTime(user.firstSeenAt)}</div>
+            </>
+          }
+        >
+          {v3 ? formatAgo(user.lastSeenAt) : formatDayTime(user.lastSeenAt)}
         </Tooltip>
       ),
     },
@@ -336,9 +347,9 @@ export function TollBotUsersPage() {
           Private
         </Tooltip>
       ),
-      width: 210,
+      width: v3 ? 165 : 210,
       render: (_, user) => (
-        <Space size={6} wrap>
+        <Space size={6} wrap={!v3} className={v3 ? 'tb-private' : undefined}>
           <Switch
             size="small"
             checked={user.privateAllowed}
@@ -351,7 +362,7 @@ export function TollBotUsersPage() {
                 settings && !settings.privateChatEnabled ? ' — paused: activating from Easy DAT is off in Settings' : ''
               }`}
             >
-              <Tag color={settings?.privateChatEnabled === false ? 'default' : 'green'}>
+              <Tag className="tb-email" color={settings?.privateChatEnabled === false ? 'default' : 'green'}>
                 {user.linkedEmail}
               </Tag>
             </Tooltip>
@@ -361,7 +372,7 @@ export function TollBotUsersPage() {
     },
     {
       title: 'Access',
-      width: 110,
+      width: v3 ? 125 : 110,
       render: (_, user) => (
         <Space size={6}>
           <Switch
@@ -457,7 +468,9 @@ export function TollBotUsersPage() {
           columns={columns}
           dataSource={data?.items ?? []}
           locale={{ emptyText: 'Nobody has written to the bot yet' }}
-          scroll={{ x: fullRoutesLimitOn ? 1180 : 1040 }}
+          className={v3 ? 'tb-table' : undefined}
+          tableLayout={v3 ? 'fixed' : undefined}
+          scroll={{ x: v3 ? (fullRoutesLimitOn ? 1000 : 880) : fullRoutesLimitOn ? 1180 : 1040 }}
           pagination={{
             current: page,
             pageSize,

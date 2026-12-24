@@ -2229,3 +2229,43 @@ button.ad-stats-bar {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------- Telegram bot tables ---------- */
+
+.tb-table .ant-table-cell {
+  overflow-wrap: normal;
+}
+.tb-cell {
+  min-width: 0;
+}
+.tb-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tb-table .tb-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tb-table .cell-sub {
+  white-space: nowrap;
+}
+.tb-bad {
+  color: var(--bad);
+}
+.tb-user,
+.tb-private {
+  max-width: 100%;
+}
+.tb-user > .ant-space-item:last-child,
+.tb-private > .ant-space-item:last-child {
+  min-width: 0;
+}
+.tb-private .tb-email {
+  display: block;
+  margin-inline-end: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
