@@ -1,4 +1,5 @@
 import {
+  BarChartOutlined,
   CopyOutlined,
   MoreOutlined,
   PieChartOutlined,
@@ -24,12 +25,15 @@ import { formatDayTime } from '../utils/formatters';
 import { CampaignChartsModal } from './campaigns/CampaignChartsModal';
 import { CampaignFormModal } from './campaigns/CampaignFormModal';
 import { CampaignListV3 } from './campaigns/CampaignListV3';
+import { CampaignStatsModal } from './campaigns/CampaignStatsModal';
 
 export function CampaignsPage() {
   const { message, modal } = App.useApp();
   const v3 = useIsV3();
   const [formOpen, setFormOpen] = useState(false);
   const [chartsOpen, setChartsOpen] = useState(false);
+  /** v3: the ad the statistics open with; null = all ads. */
+  const [statsAdId, setStatsAdId] = useState<string | null>(null);
   const [editing, setEditing] = useState<ExtCampaign | null>(null);
 
   const fetcher = useCallback(async () => {
@@ -51,6 +55,11 @@ export function CampaignsPage() {
   function openEdit(row: ExtCampaign) {
     setEditing(row);
     setFormOpen(true);
+  }
+
+  function openStats(adId: string | null) {
+    setStatsAdId(adId);
+    setChartsOpen(true);
   }
 
   async function toggle(row: ExtCampaign, enabled: boolean) {
@@ -198,10 +207,10 @@ export function CampaignsPage() {
         extra={
           <Space>
             <Button
-              icon={<PieChartOutlined />}
-              onClick={() => setChartsOpen(true)}
+              icon={v3 ? <BarChartOutlined /> : <PieChartOutlined />}
+              onClick={() => openStats(null)}
             >
-              Diagrams
+              {v3 ? 'Statistics' : 'Diagrams'}
             </Button>
             <Button icon={<ReloadOutlined />} onClick={() => void reload()}>
               Refresh
@@ -228,6 +237,7 @@ export function CampaignsPage() {
           onEdit={openEdit}
           onToggle={(row, enabled) => void toggle(row, enabled)}
           onDelete={confirmDelete}
+          onStats={(row) => openStats(row.id)}
         />
       ) : (
         <div className="panel-card">
@@ -252,11 +262,20 @@ export function CampaignsPage() {
         onClose={() => setFormOpen(false)}
         onSaved={() => void reload()}
       />
-      <CampaignChartsModal
-        open={chartsOpen}
-        campaigns={items}
-        onClose={() => setChartsOpen(false)}
-      />
+      {v3 ? (
+        <CampaignStatsModal
+          open={chartsOpen}
+          campaigns={items}
+          initialAdId={statsAdId}
+          onClose={() => setChartsOpen(false)}
+        />
+      ) : (
+        <CampaignChartsModal
+          open={chartsOpen}
+          campaigns={items}
+          onClose={() => setChartsOpen(false)}
+        />
+      )}
     </div>
   );
 }

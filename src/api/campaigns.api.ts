@@ -3,6 +3,7 @@ import type {
   CreateExtCampaignPayload,
   ExtCampaign,
   ExtCampaignList,
+  ExtCampaignStats,
   UpdateExtCampaignPayload,
 } from '../types/campaign';
 
@@ -15,6 +16,11 @@ export function campaignPublicUrl(slug: string): string {
 export async function listCampaigns(): Promise<ExtCampaign[]> {
   const { data } = await api.get<ExtCampaignList>('/ext-admin/campaigns');
   return data.items;
+}
+
+export async function getCampaignStats(days: number): Promise<ExtCampaignStats> {
+  const { data } = await api.get<ExtCampaignStats>('/ext-admin/campaigns/stats', { params: { days } });
+  return data;
 }
 
 export async function createCampaign(

@@ -25,6 +25,7 @@ interface Props {
   onEdit: (row: ExtCampaign) => void;
   onToggle: (row: ExtCampaign, enabled: boolean) => void;
   onDelete: (row: ExtCampaign) => void;
+  onStats: (row: ExtCampaign) => void;
 }
 
 /**
@@ -32,7 +33,7 @@ interface Props {
  * answers one question, which ad brings people; the link, the address it opens
  * and the switch are the same on every row, so they live in the drawer.
  */
-export function CampaignListV3({ items, loading, onCopy, onEdit, onToggle, onDelete }: Props) {
+export function CampaignListV3({ items, loading, onCopy, onEdit, onToggle, onDelete, onStats }: Props) {
   const [search, setSearch] = useState('');
   const [shown, setShown] = useState<Shown>('all');
   const [openId, setOpenId] = useState<string | null>(null);
@@ -192,6 +193,7 @@ export function CampaignListV3({ items, loading, onCopy, onEdit, onToggle, onDel
         onEdit={onEdit}
         onToggle={onToggle}
         onDelete={onDelete}
+        onStats={onStats}
       />
     </>
   );

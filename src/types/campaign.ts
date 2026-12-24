@@ -17,6 +17,20 @@ export interface ExtCampaignList {
   items: ExtCampaign[];
 }
 
+/** GET /ext-admin/campaigns/stats (backend 1.79.0): one value per UTC day, oldest first. */
+export interface ExtCampaignStats {
+  days: string[];
+  /** Ads with nothing in either window are left out. */
+  items: {
+    id: string;
+    visits: number[];
+    installs: number[];
+    /** The window before this one, same length. */
+    prevVisits: number[];
+    prevInstalls: number[];
+  }[];
+}
+
 export interface CreateExtCampaignPayload {
   name: string;
   destinationUrl?: string;

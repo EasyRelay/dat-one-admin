@@ -1,4 +1,4 @@
-import { CopyOutlined, DeleteOutlined, EditOutlined } from '@ant-design/icons';
+import { BarChartOutlined, CopyOutlined, DeleteOutlined, EditOutlined } from '@ant-design/icons';
 import { Button, Drawer, Switch } from 'antd';
 import { campaignPublicUrl } from '../../api/campaigns.api';
 import type { ExtCampaign } from '../../types/campaign';
@@ -13,10 +13,11 @@ interface Props {
   onEdit: (row: ExtCampaign) => void;
   onToggle: (row: ExtCampaign, enabled: boolean) => void;
   onDelete: (row: ExtCampaign) => void;
+  onStats: (row: ExtCampaign) => void;
 }
 
 /** v3: everything about one ad that the list leaves out. */
-export function CampaignDrawer({ campaign, onClose, onCopy, onEdit, onToggle, onDelete }: Props) {
+export function CampaignDrawer({ campaign, onClose, onCopy, onEdit, onToggle, onDelete, onStats }: Props) {
   return (
     <Drawer
       open={!!campaign}
@@ -80,6 +81,9 @@ export function CampaignDrawer({ campaign, onClose, onCopy, onEdit, onToggle, on
           </div>
 
           <div className="ad-drawer-actions">
+            <Button icon={<BarChartOutlined />} onClick={() => onStats(campaign)}>
+              Statistics
+            </Button>
             <Button icon={<EditOutlined />} onClick={() => onEdit(campaign)}>
               Edit
             </Button>
