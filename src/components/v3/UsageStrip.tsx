@@ -1,16 +1,11 @@
 import { ArrowDownOutlined, ArrowUpOutlined } from '@ant-design/icons';
 import { Tooltip } from 'antd';
 import type { ReactNode } from 'react';
-import { Area, AreaChart, ResponsiveContainer } from 'recharts';
-import { V3_CHART_COLORS } from '../../theme/adminThemeV3';
 
 export interface UsageStripItem {
   label: string;
-  /** One value per day, oldest first. */
-  series: number[];
   total: number;
   prevTotal: number;
-  color?: string;
   format?: (value: number) => string;
   /** More is bad (e.g. uninstalls) — the arrow turns red when it rises. */
   upIsBad?: boolean;
@@ -55,7 +50,7 @@ function Delta({ total, prev, upIsBad }: { total: number; prev: number; upIsBad?
   );
 }
 
-/** A row of small cards: 7-day total, change vs the 7 days before, sparkline. */
+/** A row of small cards: 7-day total, change vs the 7 days before. */
 export function UsageStrip<T>({
   title = 'Last 7 days',
   state,
@@ -80,10 +75,8 @@ export function UsageStrip<T>({
       <div className="v3-usage-grid">
         {list === null
           ? [0, 1, 2, 3].map((i) => <div key={i} className="v3-usage-card v3-skeleton" />)
-          : list.map((item, i) => {
-              const color = item.color ?? V3_CHART_COLORS[i % V3_CHART_COLORS.length];
+          : list.map((item) => {
               const fmt = item.format ?? ((v: number) => v.toLocaleString());
-              const points = item.series.map((value, index) => ({ index, value }));
               const body = (
                 <>
                   <div className="v3-usage-label">{item.label}</div>
@@ -92,26 +85,6 @@ export function UsageStrip<T>({
                     <Delta total={item.total} prev={item.prevTotal} upIsBad={item.upIsBad} />
                   </div>
                   {item.hint != null ? <div className="v3-usage-hint">{item.hint}</div> : null}
-                  <div className="v3-usage-spark">
-                    <ResponsiveContainer width="100%" height={34}>
-                      <AreaChart data={points} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
-                        <defs>
-                          <linearGradient id={`spark-${i}`} x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor={color} stopOpacity={0.35} />
-                            <stop offset="100%" stopColor={color} stopOpacity={0} />
-                          </linearGradient>
-                        </defs>
-                        <Area
-                          type="monotone"
-                          dataKey="value"
-                          stroke={color}
-                          strokeWidth={2}
-                          fill={`url(#spark-${i})`}
-                          isAnimationActive={false}
-                        />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </div>
                 </>
               );
               return item.onClick ? (

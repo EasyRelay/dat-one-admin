@@ -34,6 +34,7 @@ import { getTollBotSettings } from '../../api/toll-bot.api';
 import { listTollBrowsers } from '../../api/toll-browsers.api';
 import { PageHeader } from '../../components/PageHeader';
 import { useOpenUser } from '../../components/v3/openUser';
+import { Kpi } from '../../components/v3/Kpi';
 import { UsageStrip } from '../../components/v3/UsageStrip';
 import { useSecretWord } from '../../hooks/useSecretWord';
 import { useUsage } from '../../hooks/useUsage';
@@ -90,40 +91,6 @@ function dayLabel(day: string): string {
 
 function monthLabel(year: number, month: number): string {
   return dayjs(new Date(year, month - 1, 1)).format('MMM YY');
-}
-
-function Kpi({
-  icon,
-  color,
-  label,
-  value,
-  hint,
-  onClick,
-}: {
-  icon: ReactNode;
-  color: 'blue' | 'green' | 'amber' | 'violet' | 'cyan' | 'red';
-  label: string;
-  value: ReactNode;
-  hint?: ReactNode;
-  onClick?: () => void;
-}) {
-  const body = (
-    <>
-      <div className={`v3-kpi-icon v3-kpi-icon--${color}`}>{icon}</div>
-      <div style={{ minWidth: 0 }}>
-        <div className="v3-kpi-label">{label}</div>
-        <div className="v3-kpi-value">{value}</div>
-        {hint != null ? <div className="v3-kpi-hint">{hint}</div> : null}
-      </div>
-    </>
-  );
-  return onClick ? (
-    <button type="button" className="v3-kpi" onClick={onClick}>
-      {body}
-    </button>
-  ) : (
-    <div className="v3-kpi">{body}</div>
-  );
 }
 
 /** Dashboard of the 2026-12-16 redesign (change1): today, problems, the week. */
@@ -487,12 +454,12 @@ export function DashboardV3() {
         title="This week vs the week before"
         state={usage}
         items={(u) => [
-          { label: 'New accounts', series: u.series.signups, total: u.totals.signups, prevTotal: u.prevTotals.signups, onClick: () => navigate('/users') },
-          { label: 'New installs', series: u.series.newDevices, total: u.totals.newDevices, prevTotal: u.prevTotals.newDevices, onClick: () => navigate('/devices') },
-          { label: 'Uninstalls', series: u.series.uninstalls, total: u.totals.uninstalls, prevTotal: u.prevTotals.uninstalls, upIsBad: true, color: V3_CHART_COLORS[5], onClick: () => navigate('/devices') },
-          { label: 'Paid payments', series: u.series.paidPayments, total: u.totals.paidPayments, prevTotal: u.prevTotals.paidPayments, color: V3_CHART_COLORS[3], onClick: () => navigate('/payments') },
-          { label: 'Ad link visits', series: u.series.campaignVisits, total: u.totals.campaignVisits, prevTotal: u.prevTotals.campaignVisits, color: V3_CHART_COLORS[4], onClick: () => navigate('/campaigns') },
-          { label: 'Announcement reads', series: u.series.noticeReads, total: u.totals.noticeReads, prevTotal: u.prevTotals.noticeReads, color: V3_CHART_COLORS[2], onClick: () => navigate('/notifications') },
+          { label: 'New accounts', total: u.totals.signups, prevTotal: u.prevTotals.signups, onClick: () => navigate('/users') },
+          { label: 'New installs', total: u.totals.newDevices, prevTotal: u.prevTotals.newDevices, onClick: () => navigate('/devices') },
+          { label: 'Uninstalls', total: u.totals.uninstalls, prevTotal: u.prevTotals.uninstalls, upIsBad: true, onClick: () => navigate('/devices') },
+          { label: 'Paid payments', total: u.totals.paidPayments, prevTotal: u.prevTotals.paidPayments, onClick: () => navigate('/payments') },
+          { label: 'Ad link visits', total: u.totals.campaignVisits, prevTotal: u.prevTotals.campaignVisits, onClick: () => navigate('/campaigns') },
+          { label: 'Announcement reads', total: u.totals.noticeReads, prevTotal: u.prevTotals.noticeReads, onClick: () => navigate('/notifications') },
         ]}
       />
 

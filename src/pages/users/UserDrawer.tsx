@@ -44,7 +44,10 @@ import {
   EXT_FEATURE_LABELS,
   type ExtFeatureMap,
 } from '../../types/features';
+import { PaymentSourceTag } from '../../components/PaymentSourceTag';
+import { useIsV3 } from '../../hooks/useUiStyle';
 import type { ExtPayment } from '../../types/payment';
+import { paymentStatusColor } from '../../utils/payments';
 import type { ExtUser } from '../../types/user';
 import type { VpnAccessAccount, VpnAccountOffice } from '../../types/vpn';
 import type { TollBotGroup, TollBotSettings, TollBotUser } from '../../types/toll-bot';
@@ -60,7 +63,9 @@ import {
 import { SendNotificationModal } from '../notifications/SendNotificationModal';
 import { FeatureAccessModal } from './FeatureAccessModal';
 import { GrantPlanModal } from './GrantPlanModal';
+import { LinkedCards } from './LinkedCards';
 import { DatPresenceTag } from '../../components/DatPresenceTag';
+import { EasyRelayTag } from '../../components/EasyRelayTag';
 import { DeviceStatusTags } from '../../components/DeviceStatusTags';
 
 interface DetailsFormValues {
@@ -174,6 +179,7 @@ export function UserDrawer({
   const [grantOpen, setGrantOpen] = useState(false);
   const [accessOpen, setAccessOpen] = useState(false);
   const [notifyOpen, setNotifyOpen] = useState(false);
+  const v3 = useIsV3();
   const [payments, setPayments] = useState<ExtPayment[]>([]);
   const [devices, setDevices] = useState<ExtDevice[]>([]);
   const [tollUsage, setTollUsage] = useState<TollUsage | null>(null);
@@ -604,15 +610,20 @@ export function UserDrawer({
     },
     {
       title: 'Amount',
-      width: 120,
-      render: (_, row) => formatMoney(row.amount, row.currency),
+      width: 150,
+      render: (_, row) => (
+        <Space size={6}>
+          {formatMoney(row.amount, row.currency)}
+          {v3 && row.source !== 'system' ? <PaymentSourceTag row={row} /> : null}
+        </Space>
+      ),
     },
     {
       title: 'Status',
       width: 140,
       render: (_, row) => (
         <Space size={4}>
-          <Tag color={row.status === 'paid' ? 'green' : 'default'}>
+          <Tag color={paymentStatusColor(row.status)} title={row.status === 'failed' ? (row.note ?? undefined) : undefined}>
             {row.status}
           </Tag>
           {row.id === currentPaymentId && <Tag color="blue">in effect</Tag>}
@@ -698,6 +709,13 @@ export function UserDrawer({
           )}
         </div>
       </div>
+
+      {v3 && (
+        <div className="ud-card ud-card--cards">
+          <span className="ud-eyebrow">Card</span>
+          <LinkedCards key={user.id} userId={user.id} />
+        </div>
+      )}
 
       <div className="ud-tiles">
         <UsageTile
@@ -987,7 +1005,7 @@ export function UserDrawer({
             <Tag color={user.isActive ? 'green' : 'red'}>{user.isActive ? 'active' : 'disabled'}</Tag>
           )}
           {user.hidden && <Tag>hidden</Tag>}
-          {user.easyrelayUserId && <Tag color="geekblue">EasyRelay</Tag>}
+          {user.easyrelayUserId && <EasyRelayTag email={user.email} color="geekblue" />}
           <span className="ud-hero-meta">
             {user.name ? `${user.name} · ` : ''}seen {formatDayTime(user.lastSeenAt)}
           </span>

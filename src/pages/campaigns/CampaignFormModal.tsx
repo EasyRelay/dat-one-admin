@@ -2,6 +2,7 @@ import { App, Form, Input, Modal, Switch } from 'antd';
 import { useEffect, useState } from 'react';
 import { createCampaign, updateCampaign } from '../../api/campaigns.api';
 import { extractApiError } from '../../api/client';
+import { useIsV3 } from '../../hooks/useUiStyle';
 import { formModalProps } from '../../theme/modal';
 import type { ExtCampaign } from '../../types/campaign';
 
@@ -26,6 +27,7 @@ export function CampaignFormModal({ open, campaign, onClose, onSaved }: Props) {
   const [form] = Form.useForm<FormValues>();
   const [saving, setSaving] = useState(false);
   const isEdit = !!campaign;
+  const noun = useIsV3() ? 'ad link' : 'campaign';
 
   useEffect(() => {
     if (!open) return;
@@ -74,7 +76,7 @@ export function CampaignFormModal({ open, campaign, onClose, onSaved }: Props) {
   return (
     <Modal
       {...formModalProps}
-      title={isEdit ? 'Edit campaign' : 'New campaign'}
+      title={`${isEdit ? 'Edit' : 'New'} ${noun}`}
       open={open}
       onCancel={onClose}
       okText={isEdit ? 'Save' : 'Create'}
@@ -92,7 +94,7 @@ export function CampaignFormModal({ open, campaign, onClose, onSaved }: Props) {
           name="name"
           label="Name"
           extra="Only you see this. The public link gets a random code."
-          rules={[{ required: true, message: 'Give this campaign a name' }]}
+          rules={[{ required: true, message: `Give this ${noun} a name` }]}
         >
           <Input placeholder="Telegram — October, channel A" maxLength={80} />
         </Form.Item>

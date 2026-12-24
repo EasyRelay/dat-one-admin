@@ -33,6 +33,7 @@ import { OnlineUsersModal } from '../pages/dashboard/OnlineUsersModal';
 import { useAuthStore } from '../store/auth.store';
 import { useThemeStore } from '../store/theme.store';
 import { emailFromToken } from '../utils/jwt';
+import { V3_LOGO } from '../utils/uiStyle';
 
 const { Sider, Header, Content } = Layout;
 
@@ -196,7 +197,7 @@ export function AppLayoutV3() {
         collapsedWidth={56}
       >
         <div className={`v3-logo${collapsed ? ' v3-logo--collapsed' : ''}`}>
-          <img src="/one-admin.png" alt="Easy DAT Admin" />
+          <img src={V3_LOGO} alt="Easy DAT Admin" />
           {!collapsed && (
             <div>
               <div className="v3-logo-title">Easy DAT</div>

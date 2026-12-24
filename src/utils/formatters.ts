@@ -19,6 +19,22 @@ export function formatDayTime(value: string | null | undefined): string {
   return d.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
 }
 
+const MINUTE_MS = 60_000;
+
+/** "5 min ago", "3 h ago", "yesterday", "12 days ago"; the date after 60 days. */
+export function formatAgo(value: string): string {
+  const then = new Date(value);
+  const minutes = Math.floor((Date.now() - then.getTime()) / MINUTE_MS);
+  if (Number.isNaN(minutes)) return '—';
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const midnight = new Date().setHours(0, 0, 0, 0);
+  if (then.getTime() >= midnight) return `${Math.floor(minutes / 60)} h ago`;
+  const days = Math.round((midnight - new Date(value).setHours(0, 0, 0, 0)) / 86_400_000);
+  if (days === 1) return 'yesterday';
+  return days <= 60 ? `${days} days ago` : formatDay(value);
+}
+
 const LIFETIME_MS = 10 * 365 * 24 * 60 * 60 * 1000;
 
 export function isLifetime(expiresAt: string | null | undefined): boolean {

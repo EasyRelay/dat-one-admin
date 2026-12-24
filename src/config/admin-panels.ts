@@ -31,5 +31,11 @@ export const OTHER_ADMIN_PANEL = {
     : OTHER_ADMIN_PANEL_PROD_URL,
 };
 
+/**
+ * LogistVPN's own admin, linked from the VPN page. A plain link: that panel has
+ * no hand-off page, so it asks for its own sign-in.
+ */
+export const LOGISTVPN_ADMIN_URL = 'https://admin.logistvpn.com/';
+
 /** Path of this panel that redeems a hand-off code (the other panel uses the same one). */
 export const HANDOFF_PATH = '/handoff';

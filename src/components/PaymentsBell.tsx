@@ -3,9 +3,12 @@ import { Badge, Button, Dropdown, Empty, Tag, Tooltip } from 'antd';
 import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { listPayments } from '../api/payments.api';
+import { useIsV3 } from '../hooks/useUiStyle';
 import { useVisiblePoll } from '../hooks/useVisiblePoll';
 import type { ExtPayment } from '../types/payment';
 import { formatDate, formatMoney } from '../utils/formatters';
+import { paymentStatusColor } from '../utils/payments';
+import { PaymentSourceTag } from './PaymentSourceTag';
 
 const SEEN_KEY = 'easy-dat-admin:payments-seen-at';
 const POLL_MS = 60_000;
@@ -38,19 +41,24 @@ function writeSeenAt(value: number): void {
 
 export function PaymentsBell() {
   const navigate = useNavigate();
+  const v3 = useIsV3();
   const [items, setItems] = useState<ExtPayment[]>([]);
   const [seenAt, setSeenAt] = useState(readSeenAt);
   const [open, setOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const res = await listPayments({ limit: SHOWN });
+      const res = await listPayments({
+        limit: SHOWN,
+        // v3 rings for money only; free starts and trials have their own place.
+        view: v3 ? 'money' : undefined,
+      });
       setItems(res.items);
     } catch {
       // A bell that shouts about a failed poll is worse than a quiet one; the
       // pages themselves report their own errors.
     }
-  }, []);
+  }, [v3]);
 
   // Only while the tab is being looked at — an admin panel left open overnight
   // should not keep asking for payments nobody is reading.
@@ -116,10 +124,11 @@ export function PaymentsBell() {
                       </span>
                     </div>
                     <div className="bell-list-sub">
-                      <Tag color={row.status === 'paid' ? 'green' : 'default'}>
+                      <Tag color={paymentStatusColor(row.status)}>
                         {row.status}
                       </Tag>
                       <Tag color="cyan">{row.plan}</Tag>
+                      {v3 ? <PaymentSourceTag row={row} /> : null}
                       <span className="cell-sub">
                         {formatDate(row.createdAt)}
                       </span>

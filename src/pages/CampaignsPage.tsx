@@ -18,13 +18,16 @@ import {
 import { extractApiError } from '../api/client';
 import { PageHeader } from '../components/PageHeader';
 import { useListRequest } from '../hooks/useListRequest';
+import { useIsV3 } from '../hooks/useUiStyle';
 import type { ExtCampaign } from '../types/campaign';
 import { formatDayTime } from '../utils/formatters';
 import { CampaignChartsModal } from './campaigns/CampaignChartsModal';
 import { CampaignFormModal } from './campaigns/CampaignFormModal';
+import { CampaignListV3 } from './campaigns/CampaignListV3';
 
 export function CampaignsPage() {
   const { message, modal } = App.useApp();
+  const v3 = useIsV3();
   const [formOpen, setFormOpen] = useState(false);
   const [chartsOpen, setChartsOpen] = useState(false);
   const [editing, setEditing] = useState<ExtCampaign | null>(null);
@@ -45,9 +48,23 @@ export function CampaignsPage() {
     }
   }
 
+  function openEdit(row: ExtCampaign) {
+    setEditing(row);
+    setFormOpen(true);
+  }
+
+  async function toggle(row: ExtCampaign, enabled: boolean) {
+    try {
+      await updateCampaign(row.id, { enabled });
+      void reload();
+    } catch (err) {
+      void message.error(extractApiError(err));
+    }
+  }
+
   function confirmDelete(row: ExtCampaign) {
     modal.confirm({
-      title: 'Delete this campaign?',
+      title: v3 ? 'Delete this ad link?' : 'Delete this campaign?',
       content:
         'The link stops counting. Anyone who still opens it is sent to the Chrome Web Store.',
       okText: 'Delete',
@@ -138,14 +155,7 @@ export function CampaignsPage() {
       render: (_, row) => (
         <Switch
           checked={row.enabled}
-          onChange={async (checked) => {
-            try {
-              await updateCampaign(row.id, { enabled: checked });
-              void reload();
-            } catch (err) {
-              void message.error(extractApiError(err));
-            }
-          }}
+          onChange={(checked) => void toggle(row, checked)}
         />
       ),
     },
@@ -158,10 +168,7 @@ export function CampaignsPage() {
           {
             key: 'edit',
             label: 'Edit',
-            onClick: () => {
-              setEditing(row);
-              setFormOpen(true);
-            },
+            onClick: () => openEdit(row),
           },
           {
             key: 'delete',
@@ -183,7 +190,11 @@ export function CampaignsPage() {
     <div>
       <PageHeader
         title="Campaign links"
-        subtitle="One link per ad. Clicks count visits. Installs count people who add the extension after opening that link."
+        subtitle={
+          v3
+            ? undefined
+            : 'One link per ad. Clicks count visits. Installs count people who add the extension after opening that link.'
+        }
         extra={
           <Space>
             <Button
@@ -203,26 +214,37 @@ export function CampaignsPage() {
                 setFormOpen(true);
               }}
             >
-              New campaign
+              {v3 ? 'New ad link' : 'New campaign'}
             </Button>
           </Space>
         }
       />
 
-      <div className="panel-card">
-        <Table
-          className="admin-table"
-          size="small"
-          rowKey="id"
+      {v3 ? (
+        <CampaignListV3
+          items={items}
           loading={loading}
-          columns={columns}
-          dataSource={items}
-          tableLayout="fixed"
-          scroll={items.length ? { x: 950 } : undefined}
-          pagination={false}
-          locale={{ emptyText: 'No campaign links yet' }}
+          onCopy={(slug) => void copyLink(slug)}
+          onEdit={openEdit}
+          onToggle={(row, enabled) => void toggle(row, enabled)}
+          onDelete={confirmDelete}
         />
-      </div>
+      ) : (
+        <div className="panel-card">
+          <Table
+            className="admin-table"
+            size="small"
+            rowKey="id"
+            loading={loading}
+            columns={columns}
+            dataSource={items}
+            tableLayout="fixed"
+            scroll={items.length ? { x: 950 } : undefined}
+            pagination={false}
+            locale={{ emptyText: 'No campaign links yet' }}
+          />
+        </div>
+      )}
 
       <CampaignFormModal
         open={formOpen}

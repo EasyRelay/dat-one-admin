@@ -4,12 +4,14 @@ import type {
   ExtPayment,
   PaginatedExtPayments,
   PaymentStatus,
+  PaymentView,
 } from '../types/payment';
 
 export interface ListPaymentsParams {
   skip?: number;
   limit?: number;
   status?: PaymentStatus;
+  view?: PaymentView;
   plan?: string;
   userId?: string;
   email?: string;

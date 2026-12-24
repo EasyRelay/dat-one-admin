@@ -1,4 +1,5 @@
 import { api } from './client';
+import type { ExtUserCards } from '../types/card';
 import type {
   ExtUser,
   PaginatedExtUsers,
@@ -42,6 +43,12 @@ export async function listUsers(
 
 export async function getUser(id: string): Promise<ExtUser> {
   const { data } = await api.get<ExtUser>(`/ext-admin/users/${id}`);
+  return data;
+}
+
+/** Bank cards linked in Stripe, read live (backend 1.78.0). */
+export async function getUserCards(id: string): Promise<ExtUserCards> {
+  const { data } = await api.get<ExtUserCards>(`/ext-admin/users/${id}/cards`);
   return data;
 }
 

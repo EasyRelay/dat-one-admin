@@ -3,8 +3,6 @@ import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { useCallback, useMemo, useState } from 'react';
 import {
-  Area,
-  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -49,19 +47,6 @@ function errorRateClass(errors: number, total: number): string {
   if (rate >= 0.1) return 'v3-err-rate v3-err-rate--bad';
   if (rate >= 0.03) return 'v3-err-rate v3-err-rate--warn';
   return 'v3-err-rate v3-err-rate--ok';
-}
-
-function MiniSpark({ values, color }: { values: number[]; color: string }) {
-  const data = values.map((value, index) => ({ index, value }));
-  return (
-    <div className="v3-mini-spark">
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
-          <Area type="monotone" dataKey="value" stroke={color} fill={color} fillOpacity={0.15} strokeWidth={1.5} isAnimationActive={false} />
-        </AreaChart>
-      </ResponsiveContainer>
-    </div>
-  );
 }
 
 /**
@@ -156,11 +141,6 @@ export function TollUsageV3() {
         return pct(row.okTotal, all);
       },
     },
-    {
-      title: 'Per day',
-      width: 140,
-      render: (_, row) => <MiniSpark values={row.ok} color={V3_CHART_COLORS[0]} />,
-    },
   ];
 
   return (
@@ -189,29 +169,23 @@ export function TollUsageV3() {
           const prev = (f: keyof TollStats['series']) =>
             range === 'today' ? (d.series[f][d.days.length - 2] ?? 0) : d.prevTotals[f];
           return [
-            { label: 'Calculations answered', series: d.series.answered, total: shown('answered'), prevTotal: prev('answered'), hint: other('answered') },
+            { label: 'Calculations answered', total: shown('answered'), prevTotal: prev('answered'), hint: other('answered') },
             {
               label: 'From cache (free)',
-              series: d.series.cached,
               total: shown('cached'),
               prevTotal: prev('cached'),
-              color: V3_CHART_COLORS[1],
               hint: `${pct(shown('cached'), shown('answered'))} of answers`,
             },
             {
               label: 'Sent to TollGuru',
-              series: d.series.fetched,
               total: shown('fetched'),
               prevTotal: prev('fetched'),
-              color: V3_CHART_COLORS[3],
               hint: other('fetched'),
             },
             {
               label: 'Failed (not charged)',
-              series: d.series.failed,
               total: shown('failed'),
               prevTotal: prev('failed'),
-              color: V3_CHART_COLORS[5],
               upIsBad: true,
               hint: other('failed'),
             },

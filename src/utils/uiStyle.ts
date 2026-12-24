@@ -12,6 +12,11 @@ export type UiStyle = 'classic' | 'v2' | 'v3';
 const STORAGE_KEY = 'dat-one-admin:uiStyle';
 const CHANGE_EVENT = 'dat-one-admin-ui-style-change';
 
+/** The Easy DAT logo with an ADMIN band: v3 only (owner, 2026-12-24). */
+export const V3_LOGO = '/easydat-admin-logo.png';
+/** Same file as the icon link in index.html. */
+const DEFAULT_LOGO = '/one-admin.png';
+
 let fallback: UiStyle | null = null;
 
 export function readUiStyle(): UiStyle {
@@ -24,7 +29,10 @@ export function readUiStyle(): UiStyle {
   }
 }
 
-/** Puts the style on <html>, where ui-style-v2.css and Ant tokens follow it. */
+/**
+ * Puts the style on <html>, where ui-style-v2.css and Ant tokens follow it,
+ * and the style's logo on the browser tab.
+ */
 export function applyUiStyle(style: UiStyle): void {
   const root = document.documentElement;
   if (style === 'classic') {
@@ -32,6 +40,9 @@ export function applyUiStyle(style: UiStyle): void {
   } else {
     root.dataset.uiStyle = style;
   }
+  document
+    .querySelector('link[rel="icon"]')
+    ?.setAttribute('href', style === 'v3' ? V3_LOGO : DEFAULT_LOGO);
 }
 
 export function saveUiStyle(style: UiStyle): boolean {

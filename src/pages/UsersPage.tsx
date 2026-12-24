@@ -13,6 +13,7 @@ import type { SortOrder } from 'antd/es/table/interface';
 import { useCallback, useEffect, useState } from 'react';
 import { listUsers, type UserSortField } from '../api/users.api';
 import { DatPresenceTag } from '../components/DatPresenceTag';
+import { EasyRelayTag } from '../components/EasyRelayTag';
 import { PageHeader } from '../components/PageHeader';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useListRequest } from '../hooks/useListRequest';
@@ -85,7 +86,7 @@ export function UsersPage() {
   /** EasyRelay filter: opened in EasyRelay, or linked to it in any way. */
   const [easyrelay, setEasyrelay] = useState<'opened' | 'linked' | 'none' | undefined>();
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState(v3 ? 50 : 20);
   const [selected, setSelected] = useState<ExtUser | null>(null);
   const [grantOpen, setGrantOpen] = useState(false);
   /**
@@ -205,15 +206,19 @@ export function UsersPage() {
       render: (_, row) => (
         <div className="cell-two-line users-email" title={row.name || undefined}>
           <div className="cell-main">
-            {row.email}
+            <span className="users-email-text">{row.email}</span>
             {row.source === 'easyrelay' ? (
-              <Tag color="geekblue" style={{ marginInlineStart: 6 }}>
-                EasyRelay
-              </Tag>
+              <span style={{ marginInlineStart: 6 }}>
+                <EasyRelayTag email={row.email} color="geekblue" />
+              </span>
             ) : row.easyrelayUserId ? (
-              <Tag style={{ marginInlineStart: 6 }} title={row.easyrelayVerifiedEmail ?? undefined}>
-                ER linked
-              </Tag>
+              <span style={{ marginInlineStart: 6 }}>
+                <EasyRelayTag
+                  email={row.email}
+                  label="ER linked"
+                  title={row.easyrelayVerifiedEmail ?? undefined}
+                />
+              </span>
             ) : null}
             <ProductTags user={row} />
           </div>

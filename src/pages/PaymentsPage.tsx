@@ -3,7 +3,17 @@ import {
   ReloadOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
-import { App, Button, Input, Select, Space, Table, Tag, Tooltip } from "antd";
+import {
+  App,
+  Button,
+  Input,
+  Segmented,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Tooltip,
+} from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useState } from "react";
 import {
@@ -13,50 +23,89 @@ import {
 } from "../api/payments.api";
 import { extractApiError } from "../api/client";
 import { PageHeader } from "../components/PageHeader";
+import { PaymentSourceTag } from "../components/PaymentSourceTag";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { useListRequest } from "../hooks/useListRequest";
 import { useServerInfo } from "../hooks/useServerInfo";
+import { useIsV3 } from "../hooks/useUiStyle";
 import { usePlansStore } from "../store/plans.store";
-import type { ExtPayment, PaymentStatus } from "../types/payment";
-import { formatDate, formatMoney } from "../utils/formatters";
+import type { ExtPayment, PaymentStatus, PaymentView } from "../types/payment";
+import {
+  daysUntil,
+  formatDate,
+  formatDayTime,
+  formatMoney,
+} from "../utils/formatters";
+import { isCardTrial, paymentStatusColor } from "../utils/payments";
 import { GrantPlanModal } from "./users/GrantPlanModal";
 
-function statusColor(status: PaymentStatus): string {
-  switch (status) {
-    case "paid":
-      return "green";
-    case "failed":
-      return "red";
-    case "refunded":
-      return "orange";
-    default:
-      return "default";
-  }
+type PaymentsTab = PaymentView | "all";
+
+const TABS: { value: PaymentsTab; label: string }[] = [
+  { value: "money", label: "Payments" },
+  { value: "cardTrials", label: "Card trials" },
+  { value: "all", label: "All records" },
+];
+
+const TAB_SUBTITLE: Record<PaymentsTab, string> = {
+  money: "Real and by-hand payments are counted in the totals, test ones are not",
+  cardTrials: "Added a card, nothing charged yet. Stripe charges it when the trial ends",
+  all: "Every plan an account has ever been given, free starts and bonus days included",
+};
+
+/** What a zero-amount row is; null for real money. */
+function grantTag(row: ExtPayment) {
+  if (isCardTrial(row)) return <Tag color="blue">card trial</Tag>;
+  if (row.kind === "trial") return <Tag color="purple">trial</Tag>;
+  if (row.kind === "free") return <Tag color="green">free</Tag>;
+  return null;
+}
+
+function trialEnd(row: ExtPayment) {
+  const left = daysUntil(row.appliedPlanExpiresAt);
+  if (left === null) return "—";
+  return (
+    <Space size={6}>
+      <span>{formatDayTime(row.appliedPlanExpiresAt)}</span>
+      {left <= 0 ? (
+        <Tag>ended</Tag>
+      ) : (
+        <Tag color={left <= 3 ? "orange" : "blue"}>
+          {left === 1 ? "1 day left" : `${left} days left`}
+        </Tag>
+      )}
+    </Space>
+  );
 }
 
 export function PaymentsPage() {
   const { message, modal } = App.useApp();
   const plans = usePlansStore((s) => s.plans);
   const { devMode } = useServerInfo();
+  const v3 = useIsV3();
+  const [tab, setTab] = useState<PaymentsTab>("money");
   const [status, setStatus] = useState<PaymentStatus | undefined>();
   const [plan, setPlan] = useState<string | undefined>();
   const [email, setEmail] = useState("");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState(v3 ? 50 : 20);
   const [createOpen, setCreateOpen] = useState(false);
 
   const debouncedEmail = useDebouncedValue(email);
+  // The tabs are part of the v3 look; the older skins list every row.
+  const view = v3 && tab !== "all" ? tab : undefined;
 
   const fetcher = useCallback(
     () =>
       listPayments({
         skip: (page - 1) * pageSize,
         limit: pageSize,
+        view,
         status,
         plan,
         email: debouncedEmail.trim() || undefined,
       }),
-    [debouncedEmail, page, pageSize, plan, status],
+    [debouncedEmail, page, pageSize, plan, status, view],
   );
 
   const { items, total, loading, reload } = useListRequest<ExtPayment>(fetcher);
@@ -73,7 +122,64 @@ export function PaymentsPage() {
     }
   }
 
-  const columns: ColumnsType<ExtPayment> = [
+  // The full timestamp wraps to a second line at the v3 text size.
+  const showDate = v3 ? formatDayTime : formatDate;
+
+  function confirmRefund(row: ExtPayment) {
+    modal.confirm({
+      title: "Mark as refunded?",
+      content: (
+        <>
+          {formatMoney(row.amount, row.currency)} · {row.plan} ·{" "}
+          {row.userEmail ?? row.userId}
+          <br />
+          It leaves the totals, and if the account&apos;s plan came from it, the
+          account goes back to its previous plan. This cannot be undone here.
+          {row.stripeInvoiceId ? (
+            <>
+              <br />
+              <b>No money is sent back.</b> Refund it in Stripe too.
+            </>
+          ) : null}
+        </>
+      ),
+      okText: "Mark refunded",
+      onOk: () => changeStatus(row, "refunded"),
+    });
+  }
+
+  function confirmDelete(row: ExtPayment) {
+    modal.confirm({
+      title: "Delete payment?",
+      content:
+        v3 && row.canDelete ? (
+          <>
+            {formatMoney(row.amount, row.currency)} · {row.plan} ·{" "}
+            {row.userEmail ?? row.userId}
+            <br />
+            {row.status === "paid"
+              ? "It is erased for good. If the account's plan came from it, the account goes back to its previous plan."
+              : "It is erased for good. The account's plan does not change."}
+          </>
+        ) : (
+          "A paid payment also reverts the account to its previous plan. " +
+          "Refund instead if you want to keep the record."
+        ),
+      okText: v3 ? "Delete" : undefined,
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          await deletePayment(row.id);
+          void message.success("Deleted");
+          void reload();
+        } catch (err) {
+          void message.error(extractApiError(err));
+        }
+      },
+    });
+  }
+
+  const allColumns: ColumnsType<ExtPayment> = [
     {
       title: "User",
       ellipsis: true,
@@ -82,7 +188,8 @@ export function PaymentsPage() {
     },
     {
       title: "Amount",
-      width: 110,
+      key: "amount",
+      width: 90,
       render: (_, row) => formatMoney(row.amount, row.currency),
     },
     {
@@ -91,37 +198,80 @@ export function PaymentsPage() {
       render: (_, row) => (
         <Space size={4} wrap>
           <Tag color="cyan">{row.plan}</Tag>
-          {row.kind === "trial" && <Tag color="purple">trial</Tag>}
-          {row.kind === "free" && <Tag color="green">free</Tag>}
+          {view === "cardTrials" ? null : grantTag(row)}
         </Space>
       ),
     },
     {
       title: "Status",
-      dataIndex: "status",
-      width: 100,
-      render: (value: PaymentStatus) => (
-        <Tag color={statusColor(value)}>{value}</Tag>
-      ),
+      key: "status",
+      width: v3 ? 170 : 100,
+      render: (_, row) =>
+        // "paid" on a row nobody paid for reads as money that came in.
+        v3 && row.amount === 0 && row.status === "paid" ? (
+          <Tag>no charge</Tag>
+        ) : (
+          <>
+            <Tag
+              color={paymentStatusColor(row.status)}
+              title={row.status === "failed" ? (row.note ?? undefined) : undefined}
+            >
+              {row.status}
+            </Tag>
+            {v3 && row.status === "failed" && row.note ? (
+              <div className="cell-sub" style={{ whiteSpace: "normal" }}>
+                {row.note}
+              </div>
+            ) : null}
+          </>
+        ),
+    },
+    ...(v3
+      ? [
+          {
+            title: "Source",
+            key: "source",
+            width: 100,
+            render: (_: unknown, row: ExtPayment) => (
+              <PaymentSourceTag row={row} />
+            ),
+          },
+        ]
+      : []),
+    {
+      title: view === "cardTrials" ? "Trial ends" : "Grants until",
+      key: "until",
+      width: view === "cardTrials" ? 230 : 150,
+      render: (_, row) =>
+        view === "cardTrials"
+          ? trialEnd(row)
+          : showDate(row.appliedPlanExpiresAt),
     },
     {
-      title: "Grants until",
-      dataIndex: "appliedPlanExpiresAt",
-      width: 150,
-      render: formatDate,
-    },
-    {
-      title: "Created",
+      title: view === "cardTrials" ? "Card added" : "Created",
       dataIndex: "createdAt",
       width: 150,
-      render: formatDate,
+      render: showDate,
     },
     {
       title: "",
       key: "actions",
-      width: 180,
+      width: v3 && !devMode ? 150 : 180,
       render: (_, row) =>
-        !devMode ? (
+        !devMode && v3 && (row.canDelete || row.canRefund) ? (
+          <Space size={4}>
+            {row.canRefund ? (
+              <Button size="small" onClick={() => confirmRefund(row)}>
+                Refund
+              </Button>
+            ) : null}
+            {row.canDelete ? (
+              <Button size="small" danger onClick={() => confirmDelete(row)}>
+                Delete
+              </Button>
+            ) : null}
+          </Space>
+        ) : !devMode ? (
           // The server refuses these outside development — development runs
           // against the production database, so a stray click here would
           // rewrite a real customer's billing record.
@@ -130,7 +280,9 @@ export function PaymentsPage() {
           </Tooltip>
         ) : (
           <Space size={4} wrap>
-            {row.status !== "paid" && (
+            {/* A declined Stripe charge is settled by Stripe, never by hand. */}
+            {row.status !== "paid" &&
+              !(row.status === "failed" && row.stripeInvoiceId) && (
               <Tooltip title="Apply this plan to the account now">
                 <Button
                   size="small"
@@ -161,24 +313,7 @@ export function PaymentsPage() {
             <Button
               size="small"
               danger
-              onClick={() => {
-                modal.confirm({
-                  title: "Delete payment?",
-                  content:
-                    "A paid payment also reverts the account to its previous plan. " +
-                    "Refund instead if you want to keep the record.",
-                  okButtonProps: { danger: true },
-                  onOk: async () => {
-                    try {
-                      await deletePayment(row.id);
-                      void message.success("Deleted");
-                      void reload();
-                    } catch (err) {
-                      void message.error(extractApiError(err));
-                    }
-                  },
-                });
-              }}
+              onClick={() => confirmDelete(row)}
             >
               Delete
             </Button>
@@ -186,12 +321,21 @@ export function PaymentsPage() {
         ),
     },
   ];
+  // Every card trial is a zero-amount row, so neither column would say anything.
+  const columns =
+    view === "cardTrials"
+      ? allColumns.filter((c) => c.key !== "amount" && c.key !== "status")
+      : allColumns;
 
   return (
     <div>
       <PageHeader
         title="Payments"
-        subtitle="Every plan an account has ever been given, and what it cost"
+        subtitle={
+          v3
+            ? TAB_SUBTITLE[tab]
+            : "Every plan an account has ever been given, and what it cost"
+        }
         extra={
           <Space>
             <Button icon={<ReloadOutlined />} onClick={() => void reload()}>
@@ -210,6 +354,17 @@ export function PaymentsPage() {
 
       <div className="panel-card">
         <Space wrap style={{ marginBottom: 16 }}>
+          {v3 ? (
+            <Segmented<PaymentsTab>
+              value={tab}
+              options={TABS}
+              onChange={(next) => {
+                setPage(1);
+                setStatus(undefined);
+                setTab(next);
+              }}
+            />
+          ) : null}
           <Input
             allowClear
             prefix={<SearchOutlined />}
@@ -224,7 +379,10 @@ export function PaymentsPage() {
           <Select
             allowClear
             placeholder="Status"
-            style={{ width: 150 }}
+            style={{
+              width: 150,
+              display: view === "cardTrials" ? "none" : undefined,
+            }}
             value={status}
             onChange={(value) => {
               setPage(1);
@@ -268,7 +426,10 @@ export function PaymentsPage() {
             total,
             size: "small",
             showSizeChanger: true,
-            showTotal: (count) => `${count} payments`,
+            showTotal: (count) =>
+              view === "cardTrials"
+                ? `${count} card trials`
+                : `${count} ${v3 && tab === "all" ? "records" : "payments"}`,
             onChange: (nextPage, nextSize) => {
               setPage(nextPage);
               setPageSize(nextSize);

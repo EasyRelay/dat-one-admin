@@ -5,6 +5,7 @@ import {
   DashboardOutlined,
   DollarOutlined,
   DownOutlined,
+  ExportOutlined,
   GlobalOutlined,
   LineChartOutlined,
   SafetyCertificateOutlined,
@@ -13,7 +14,7 @@ import {
   UpOutlined,
   WifiOutlined,
 } from '@ant-design/icons';
-import { Tooltip as AntTooltip } from 'antd';
+import { Button, Space, Tooltip as AntTooltip } from 'antd';
 import dayjs from 'dayjs';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
@@ -29,6 +30,7 @@ import {
 } from 'recharts';
 import { getVpnSummary, getVpnUsage, listVpnAccess } from '../../api/vpn.api';
 import { PageHeader } from '../../components/PageHeader';
+import { LOGISTVPN_ADMIN_URL } from '../../config/admin-panels';
 import { useOpenUser } from '../../components/v3/openUser';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import { V3_CHART_COLORS } from '../../theme/adminThemeV3';
@@ -208,7 +210,19 @@ export function EasyVpnPageV3() {
       <PageHeader
         title="VPN"
         subtitle="Easy DAT Pro VPN and LogistVPN: accounts, offices (one IP each), IPs and prices."
-        extra={<VpnLangSwitch />}
+        extra={
+          <Space size={10}>
+            <VpnLangSwitch />
+            <Button
+              icon={<ExportOutlined />}
+              href={LOGISTVPN_ADMIN_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              LogistVPN admin
+            </Button>
+          </Space>
+        }
       />
 
       <div className="vpn-pulse">
