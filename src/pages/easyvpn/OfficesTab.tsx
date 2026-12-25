@@ -1,11 +1,11 @@
 import { QuestionCircleOutlined } from '@ant-design/icons';
 import { Alert, App, Button, Checkbox, Form, Input, InputNumber, Modal, Radio, Segmented, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
 import type { ReactNode } from 'react';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { extractApiError } from '../../api/client';
-import { createVpnComp, endVpnSubscription, listVpnSubscriptions } from '../../api/vpn.api';
+import { createVpnComp, endVpnSubscription, listVpnPrices, listVpnSubscriptions } from '../../api/vpn.api';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
-import type { VpnProduct, VpnSubscriptionAdmin, VpnSubscriptionStatus } from '../../types/vpn';
+import type { VpnPrice, VpnProduct, VpnSubscriptionAdmin, VpnSubscriptionStatus } from '../../types/vpn';
 import { RefreshButton } from './RefreshButton';
 import { useVpnText } from './vpnI18n';
 import { OFFICE_STATUS as STATUS, PRODUCT_COLOR, PRODUCT_LABEL, dateTime, fromNow } from './vpnFormat';
@@ -44,6 +44,22 @@ export function OfficesTab() {
   const [endBusy, setEndBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm<CompForm>();
+  /** The plans' numbers are set in the admins (backend 1.85.0). */
+  const [plans, setPlans] = useState<VpnPrice[]>([]);
+  const compProduct = Form.useWatch('product', form);
+  const ofProduct = plans.filter((p) => p.product === compProduct).map((p) => p.seats);
+  const seatChoices = ofProduct.length ? ofProduct : [3, 5, 10];
+
+  useEffect(() => {
+    if (!compOpen) return;
+    listVpnPrices()
+      .then((r) => setPlans(r.items))
+      .catch(() => undefined); // the server refuses a number it does not sell
+  }, [compOpen]);
+  useEffect(() => {
+    const now = plans.filter((p) => p.product === compProduct).map((p) => p.seats);
+    if (now.length && !now.includes(form.getFieldValue('seats') as number)) form.setFieldValue('seats', now[1] ?? now[0]);
+  }, [plans, compProduct, form]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -322,7 +338,7 @@ export function OfficesTab() {
             <Select options={[{ value: 'logistvpn', label: 'LogistVPN' }, { value: 'pro', label: 'Easy DAT Pro' }]} />
           </Form.Item>
           <Form.Item name="seats" label="Online at the same time" extra={t('give.people')} rules={[{ required: true }]}>
-            <Select options={[3, 5, 10].map((n) => ({ value: n, label: `${n} people` }))} />
+            <Select options={seatChoices.map((n) => ({ value: n, label: `${n} people` }))} />
           </Form.Item>
           <Form.Item name="label" label="Office name (optional)">
             <Input maxLength={40} />
