@@ -104,6 +104,8 @@ const dark: ThemeConfig = {
   },
   components: {
     ...shared.components,
+    // The primary colour is near white here, so its text has to be dark.
+    Button: { ...shared.components?.Button, primaryColor: '#18181b' },
     Table: {
       headerBg: '#1c1c1f',
       headerColor: '#a1a1aa',
